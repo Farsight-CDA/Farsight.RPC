@@ -9,6 +9,8 @@ using Keysmith.Net.BIP;
 using Keysmith.Net.SLIP;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using System.Globalization;
+using System.Text;
 
 namespace Farsight.Rpc.Api.Endpoints.Wallets.PrivateKeys;
 
@@ -52,7 +54,7 @@ public sealed class POST(AppDbContext dbContext, WalletKeyDerivation keyDerivati
                 uint[] path = new uint[BIP44.GetPathLength(derivationPath)];
                 return BIP44.TryParse(derivationPath, path, out _)
                     && (request.Curve != WalletCurve.Ed25519
-                        || path.All(index => index >= Slip10.HardenedOffset));
+                        || path.All(index => index >= Slip10.HARDENED_OFFSET));
             }
 
             private static bool IsCompatible(WalletCurve curve, WalletAddressFormat addressFormat)
@@ -104,7 +106,7 @@ public sealed class POST(AppDbContext dbContext, WalletKeyDerivation keyDerivati
             ThrowError("Private key group not found.", StatusCodes.Status404NotFound);
         }
 
-        string derivationPath = BIP44.MakePath(BIP44.Parse(req.DerivationPath));
+        string derivationPath = NormalizeDerivationPath(req.DerivationPath);
         byte[] publicKey = keyDerivation.DerivePublicKey(req.Curve, encryptedMnemonic, derivationPath);
 
         var privateKey = new WalletPrivateKey
@@ -142,5 +144,20 @@ public sealed class POST(AppDbContext dbContext, WalletKeyDerivation keyDerivati
             WalletAddressFormatter.FormatAddress(privateKey.AddressFormat, privateKey.PublicKey),
             privateKey.GroupId ?? Guid.Empty
         ), ct);
+    }
+
+    private static string NormalizeDerivationPath(string derivationPath)
+    {
+        uint[] indexes = BIP44.Parse(derivationPath);
+        var builder = new StringBuilder("m", indexes.Length * 4);
+
+        foreach(uint index in indexes)
+        {
+            _ = index >= Slip10.HARDENED_OFFSET
+                ? builder.Append(CultureInfo.InvariantCulture, $"/{index - Slip10.HARDENED_OFFSET}'")
+                : builder.Append(CultureInfo.InvariantCulture, $"/{index}");
+        }
+
+        return builder.ToString();
     }
 }

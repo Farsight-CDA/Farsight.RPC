@@ -486,15 +486,18 @@ export default function ApplicationRpcsPage() {
     const environmentId = environment.selectedEnvironmentId();
     if (!environmentId) return;
 
-    setChainMutationError(null);
+    // When confirming from the modal, errors must be shown inside the modal,
+    // since the page-level error is hidden behind the overlay.
+    const fromModal = chainToDisable() === chain;
+    const setError = fromModal ? setDisableChainError : setChainMutationError;
+
+    setError(null);
     setDisableChainLoading(true);
     try {
       await applicationData.removeEnvironmentChain(environmentId, chain);
       setChainToDisable(null);
     } catch (err) {
-      setChainMutationError(
-        err instanceof Error ? err.message : "Failed to disable chain",
-      );
+      setError(err instanceof Error ? err.message : "Failed to disable chain");
     } finally {
       setDisableChainLoading(false);
     }

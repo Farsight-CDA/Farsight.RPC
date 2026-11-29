@@ -1,7 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal } from "solid-js";
 import ColorPicker from "../components/ColorPicker";
-import MnemonicInput from "../components/MnemonicInput";
+import MnemonicInput, { type WordCount } from "../components/MnemonicInput";
 import NewResourcePage from "../components/NewResourcePage";
 import WalletIcon from "../components/icons/WalletIcon";
 import { useAuth } from "../lib/auth";
@@ -17,6 +17,7 @@ export default function WalletNewPage() {
   const [name, setName] = createSignal("");
   const [color, setColor] = createSignal("#6B7280");
   const [mnemonic, setMnemonic] = createSignal("");
+  const [wordCount, setWordCount] = createSignal<WordCount>(12);
   const [formError, setFormError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
@@ -38,8 +39,8 @@ export default function WalletNewPage() {
     }
 
     const mnemonicWords = mnemonic().trim().split(/\s+/).filter(Boolean);
-    if (mnemonicWords.length !== 12 && mnemonicWords.length !== 24) {
-      setFormError("Mnemonic must contain exactly 12 or 24 words.");
+    if (mnemonicWords.length !== wordCount()) {
+      setFormError(`Fill in all ${wordCount()} mnemonic words.`);
       return;
     }
 
@@ -102,7 +103,13 @@ export default function WalletNewPage() {
       loading={loading}
       onSubmit={handleSubmit}
     >
-      <MnemonicInput onChange={setMnemonic} disabled={loading()} />
+      <MnemonicInput
+        onChange={(value, count) => {
+          setMnemonic(value);
+          setWordCount(count);
+        }}
+        disabled={loading()}
+      />
       <div class="flex flex-col gap-2">
         <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
           Color

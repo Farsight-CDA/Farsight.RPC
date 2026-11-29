@@ -17,28 +17,20 @@ public sealed class EvmRpcResiliencyOptions
         TimeSpan? maxRetryDelay = null,
         TimeSpan? requestTimeout = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(MaxRetryAttempts);
-        ArgumentOutOfRangeException.ThrowIfNegative(MaxSoftOverwhelmedRetries);
+        retryDelay ??= TimeSpan.FromMilliseconds(150);
+        maxRetryDelay ??= TimeSpan.FromSeconds(30);
+        requestTimeout ??= TimeSpan.FromSeconds(60);
+
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRetryAttempts);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSoftOverwhelmedRetries);
+        ArgumentOutOfRangeException.ThrowIfLessThan(retryDelay.Value, TimeSpan.Zero, nameof(retryDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRetryDelay.Value, TimeSpan.Zero, nameof(maxRetryDelay));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(requestTimeout.Value, TimeSpan.Zero, nameof(requestTimeout));
 
         MaxRetryAttempts = maxRetryAttempts;
         MaxSoftOverwhelmedRetries = maxSoftOverwhelmedRetries;
-        RetryDelay = retryDelay ?? TimeSpan.FromMilliseconds(150);
-        MaxRetryDelay = maxRetryDelay ?? TimeSpan.FromSeconds(30);
-        RequestTimeout = requestTimeout ?? TimeSpan.FromSeconds(60);
-
-        if(RetryDelay < TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(retryDelay), retryDelay, "Retry delay cannot be negative.");
-        }
-
-        if(MaxRetryDelay < TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(maxRetryDelay), maxRetryDelay, "Maximum retry delay cannot be negative.");
-        }
-
-        if(RequestTimeout <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(requestTimeout), requestTimeout, "Request timeout must be positive.");
-        }
+        RetryDelay = retryDelay.Value;
+        MaxRetryDelay = maxRetryDelay.Value;
+        RequestTimeout = requestTimeout.Value;
     }
 }

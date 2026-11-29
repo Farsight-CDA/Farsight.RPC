@@ -283,7 +283,7 @@ public sealed partial class RpcCapabilityProbe : Transient
         {
             return (true, null);
         }
-        catch(Exception ex)
+        catch(RpcException ex)
         {
             return (false, new RpcCapabilityError(RpcCapability.CreateAccessList, ex.Message));
         }

@@ -11,7 +11,7 @@ type CapabilityChecklistProps = {
   annotate?: (capability: string) => JSX.Element;
 };
 
-// Capabilities grouped by category, each group with a select-all toggle.
+// Capabilities grouped by category.
 export default function CapabilityChecklist(props: CapabilityChecklistProps) {
   const toggle = (capability: string) =>
     props.onChange(
@@ -20,34 +20,13 @@ export default function CapabilityChecklist(props: CapabilityChecklistProps) {
         : [...props.selected, capability],
     );
 
-  const toggleGroup = (capabilities: readonly string[]) => {
-    const allSelected = capabilities.every((capability) =>
-      props.selected.includes(capability),
-    );
-    props.onChange(
-      allSelected
-        ? props.selected.filter((capability) => !capabilities.includes(capability))
-        : [...new Set([...props.selected, ...capabilities])],
-    );
-  };
-
   return (
     <div class={`grid gap-x-10 gap-y-4 ${props.class ?? "grid-cols-2"}`}>
       <For each={capabilityGroupsFor(props.selected)}>
         {(group) => (
           <div>
-            <div class="mb-1 flex items-center justify-between gap-3 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/45">
+            <div class="mb-1 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/45">
               {group.name}
-              <button
-                type="button"
-                onClick={() => toggleGroup(group.capabilities)}
-                disabled={props.disabled}
-                class="text-[0.65rem] font-semibold normal-case tracking-normal text-b-ink/35 transition-colors hover:text-b-accent disabled:pointer-events-none"
-              >
-                {group.capabilities.every((capability) => props.selected.includes(capability))
-                  ? "clear"
-                  : "select all"}
-              </button>
             </div>
             <For each={group.capabilities}>
               {(capability) => {

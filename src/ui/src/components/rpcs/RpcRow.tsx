@@ -1,10 +1,8 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import Popover from "../Popover";
 import RpcTagChip from "../RpcTagChip";
 import LoadingSpinner from "../LoadingSpinner";
 import ChevronDownIcon from "../icons/ChevronDownIcon";
 import CopyIcon from "../icons/CopyIcon";
-import PencilIcon from "../icons/PencilIcon";
 import PinIcon from "../icons/PinIcon";
 import TrashIcon from "../icons/TrashIcon";
 import WarningIcon from "../icons/WarningIcon";
@@ -26,7 +24,7 @@ import { capabilityGroupsFor, sameCapabilities } from "../../lib/rpc-capabilitie
 import { describeUnmetConditions, rpcChangeImpact } from "../../lib/rpc-policy";
 
 export const rpcRowGrid =
-  "grid grid-cols-[16px_22px_16px_96px_minmax(0,1fr)_minmax(0,22rem)_32px] items-center gap-x-3";
+  "grid grid-cols-[16px_22px_16px_96px_minmax(0,1fr)_minmax(0,22rem)] items-center gap-x-3";
 
 type RpcRowProps = {
   rpc: ApplicationRpc;
@@ -66,7 +64,6 @@ export default function RpcRow(props: RpcRowProps) {
 
   const [expanded, setExpanded] = createSignal(false);
   const [editing, setEditing] = createSignal(false);
-  const [menuOpen, setMenuOpen] = createSignal(false);
   const [tagsOpen, setTagsOpen] = createSignal(false);
   const [probing, setProbing] = createSignal(false);
   // "fresh" right after a re-probe, "stored" when reviewing an older probe.
@@ -76,7 +73,6 @@ export default function RpcRow(props: RpcRowProps) {
   const [applying, setApplying] = createSignal(false);
 
   let tagsCell: HTMLDivElement | undefined;
-  let menuButton: HTMLButtonElement | undefined;
 
   const address = createMemo(() => splitAddress(props.rpc.address));
   const providerName = () =>
@@ -139,7 +135,6 @@ export default function RpcRow(props: RpcRowProps) {
   };
 
   const startEditing = () => {
-    setMenuOpen(false);
     setExpanded(true);
     setReviewing(null);
     setProbeNote(null);
@@ -152,7 +147,6 @@ export default function RpcRow(props: RpcRowProps) {
     const applicationId = applicationData.applicationId();
     if (!token || !applicationId || probing()) return;
 
-    setMenuOpen(false);
     setExpanded(true);
     setEditing(false);
     setProbing(true);
@@ -205,9 +199,6 @@ export default function RpcRow(props: RpcRowProps) {
       setApplying(false);
     }
   };
-
-  const menuItem =
-    "flex w-full items-center gap-2 px-3 py-2 text-left text-[0.65rem] font-bold uppercase tracking-wider transition-colors hover:bg-b-stripe disabled:opacity-40";
 
   return (
     <div data-rpc-sort-item class={props.dragging ? "opacity-40" : ""}>
@@ -302,17 +293,6 @@ export default function RpcRow(props: RpcRowProps) {
             </span>
           </Show>
         </div>
-        <button
-          ref={menuButton}
-          type="button"
-          onClick={() => setMenuOpen(!menuOpen())}
-          class={`flex h-7 items-center justify-center text-lg leading-none transition-colors ${
-            menuOpen() ? "text-b-ink" : "text-b-ink/30 hover:text-b-ink"
-          }`}
-          title="Actions"
-        >
-          ⋯
-        </button>
       </div>
 
       <ManualTagsPopover
@@ -324,46 +304,6 @@ export default function RpcRow(props: RpcRowProps) {
         policyHref={props.policyHref}
       />
 
-      <Popover
-        open={menuOpen()}
-        onClose={() => setMenuOpen(false)}
-        anchor={menuButton}
-        align="right"
-        class="w-44 py-1"
-      >
-        <button type="button" onClick={startEditing} class={`${menuItem} text-b-ink`}>
-          <PencilIcon class="size-3.5" /> Edit
-        </button>
-        <button
-          type="button"
-          onClick={() => void reprobe()}
-          disabled={probing()}
-          class={`${menuItem} text-b-ink/80`}
-        >
-          <span class="inline-block w-3.5 text-center">↻</span> Re-probe
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            copy(props.rpc.address);
-            setMenuOpen(false);
-          }}
-          class={`${menuItem} text-b-ink/80`}
-        >
-          <CopyIcon class="size-3.5" /> Copy URL
-        </button>
-        <div class="my-1 border-t border-b-border" />
-        <button
-          type="button"
-          onClick={() => {
-            setMenuOpen(false);
-            props.onDelete();
-          }}
-          class={`${menuItem} text-red-400`}
-        >
-          <TrashIcon class="size-3.5" /> Delete
-        </button>
-      </Popover>
 
       <Show when={expanded()}>
         <div class="border-b border-b-border bg-b-paper/40 px-6 py-5 pl-[90px]">
@@ -437,6 +377,14 @@ export default function RpcRow(props: RpcRowProps) {
                         <LoadingSpinner class="size-3.5" />
                       </Show>
                       {probing() ? "Probing…" : "Re-probe"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => props.onDelete()}
+                      class="btn btn-sm btn-interactive border border-b-border bg-b-field text-red-400 hover:border-red-500/40"
+                      title="Delete RPC"
+                    >
+                      <TrashIcon class="size-3.5" />
                     </button>
                   </span>
                 </div>

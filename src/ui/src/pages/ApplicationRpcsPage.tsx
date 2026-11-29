@@ -586,7 +586,6 @@ export default function ApplicationRpcsPage() {
                         <span>Provider</span>
                         <span>Endpoint</span>
                         <span class="px-1">Tags</span>
-                        <span />
                       </div>
 
                       <For each={visibleRpcIds()}>

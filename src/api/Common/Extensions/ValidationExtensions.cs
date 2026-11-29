@@ -10,7 +10,7 @@ internal static partial class ValidationExtensions
     {
         public IRuleBuilderOptions<T, string> ApplyChainValidation()
             => ruleBuilder
-                .Must(ChainRegistry.IsRegisteredChain)
+                .Must(static chain => ChainRegistry.Chains.Any(x => x.Name == chain))
                 .WithMessage("Chain is invalid.");
     }
 

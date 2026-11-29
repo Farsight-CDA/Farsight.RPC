@@ -129,7 +129,12 @@ public partial class PublicRpcRegistry : Singleton
         var middleware = new EvmRpcResiliencyMiddleware(
             "public-rpcs",
             transientErrorGroups,
-            new EvmRpcResiliencyOptions(maxRetryAttempts: 2, maxSoftOverwhelmedRetries: 0)
+            new EvmRpcResiliencyOptions(
+                maxRetryAttempts: 3,
+                maxSoftOverwhelmedRetries: 0,
+                retryDelay: TimeSpan.FromSeconds(1),
+                maxRetryDelay: TimeSpan.FromSeconds(3)
+            )
         );
 
         var parallelOptions = new ParallelOptions

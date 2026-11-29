@@ -8,5 +8,5 @@ public sealed class PublicRpcsConfiguration
     public bool Enabled { get; init; } = true;
     public TimeSpan RefreshInterval { get; init; } = TimeSpan.FromMinutes(30);
     public int ValidationConcurrency { get; init; } = 16;
-    public TimeSpan ValidationTimeout { get; init; } = TimeSpan.FromSeconds(4);
+    public TimeSpan ValidationTimeout { get; init; } = TimeSpan.FromSeconds(8);
 }

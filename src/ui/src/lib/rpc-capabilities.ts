@@ -5,7 +5,8 @@ export const allRpcCapabilities = [
   "TracingApi",
   "StateOverrides",
   "BlockOverrides",
-  "Subscriptions",
+  "SubscribeNewHeads",
+  "SubscribeLogs",
   "GetLogs",
   "SendRawTransaction",
   "CreateAccessList",
@@ -36,7 +37,7 @@ export const rpcCapabilityGroups: readonly RpcCapabilityGroup[] = [
   },
   {
     name: "Transactions & streaming",
-    capabilities: ["Subscriptions", "SendRawTransaction"],
+    capabilities: ["SubscribeNewHeads", "SubscribeLogs", "SendRawTransaction"],
   },
 ];
 
@@ -76,6 +77,10 @@ export function formatRpcCapability(capability: string): string {
       return "eth_sendRawTransaction";
     case "CreateAccessList":
       return "eth_createAccessList";
+    case "SubscribeNewHeads":
+      return "eth_subscribe newHeads";
+    case "SubscribeLogs":
+      return "eth_subscribe logs";
     default:
       return capability;
   }

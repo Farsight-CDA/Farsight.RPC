@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import type { RpcTagCondition } from "../../lib/application-data";
 import { formatRpcCapability } from "../../lib/rpc-capabilities";
 
-// Renders conditions as a formula, e.g. "Subscriptions ∧ ( State Overrides ∨ Block Overrides )".
+// Renders conditions as a formula, e.g. "Archive ∧ ( State Overrides ∨ Block Overrides )".
 export default function TagConditionsSummary(props: {
   conditions: readonly RpcTagCondition[];
 }) {

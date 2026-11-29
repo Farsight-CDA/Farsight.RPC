@@ -22,6 +22,7 @@ public sealed partial class RpcCapabilityProbe : Transient
     private const ulong MAXIMUM_LOGS_PROBERANGE = 100_000;
     private static readonly IEtherSigner _transactionProbeSigner = EtherHdWallet.Create();
     private static readonly TimeSpan _tracingApiProbeTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _subscriptionProbeTimeout = TimeSpan.FromSeconds(3);
     private const string DEBUG_JS_TRACER =
         "{step:function(){},fault:function(){},result:function(){return 1;}}";
     private static readonly ulong[] _ethGetLogsProbeRanges =
@@ -85,7 +86,8 @@ public sealed partial class RpcCapabilityProbe : Transient
         CancellationToken cancellationToken = default
     )
     {
-        var clientBuilder = address.Scheme is "ws" or "wss"
+        bool isWebsocket = address.Scheme is "ws" or "wss";
+        var clientBuilder = isWebsocket
             ? EtherClientBuilder.CreateForWebsocket(address)
             : EtherClientBuilder.CreateForHttpRpc(address);
         clientBuilder.AddRPCMiddleware(new EvmRpcResiliencyMiddleware(
@@ -121,7 +123,22 @@ public sealed partial class RpcCapabilityProbe : Transient
         (bool createAccessList, var createAccessListError) =
             await ProbeCreateAccessListAsync(ethRpcModule, latestBlockNumber, cancellationToken);
 
-        var capabilities = new List<RpcCapability>(10);
+        (bool subscribeNewHeads, var subscribeNewHeadsError) = isWebsocket
+            ? await ProbeSubscriptionAsync(
+                RpcCapability.SubscribeNewHeads,
+                ct => ethRpcModule.SubscribeNewHeadsAsync(cancellationToken: ct),
+                cancellationToken)
+            : (false, null);
+        (bool subscribeLogs, var subscribeLogsError) = isWebsocket
+            ? await ProbeSubscriptionAsync(
+                RpcCapability.SubscribeLogs,
+                ct => ethRpcModule.SubscribeLogsAsync(
+                    new EventFilter([_overrideProbeAddress], EventTopics.Any),
+                    cancellationToken: ct),
+                cancellationToken)
+            : (false, null);
+
+        var capabilities = new List<RpcCapability>(12);
         if(archive)
         {
             capabilities.Add(RpcCapability.Archive);
@@ -146,9 +163,13 @@ public sealed partial class RpcCapabilityProbe : Transient
         {
             capabilities.Add(RpcCapability.BlockOverrides);
         }
-        if(address.Scheme == "wss")
+        if(subscribeNewHeads)
         {
-            capabilities.Add(RpcCapability.Subscriptions);
+            capabilities.Add(RpcCapability.SubscribeNewHeads);
+        }
+        if(subscribeLogs)
+        {
+            capabilities.Add(RpcCapability.SubscribeLogs);
         }
         if(ethGetLogsLimit is not null)
         {
@@ -163,7 +184,7 @@ public sealed partial class RpcCapabilityProbe : Transient
             capabilities.Add(RpcCapability.CreateAccessList);
         }
 
-        var errors = new List<RpcCapabilityError>(tracingErrors.Length + 5);
+        var errors = new List<RpcCapabilityError>(tracingErrors.Length + 7);
         if(archiveError is not null)
         {
             errors.Add(archiveError);
@@ -185,6 +206,14 @@ public sealed partial class RpcCapabilityProbe : Transient
         {
             errors.Add(createAccessListError);
         }
+        if(subscribeNewHeadsError is not null)
+        {
+            errors.Add(subscribeNewHeadsError);
+        }
+        if(subscribeLogsError is not null)
+        {
+            errors.Add(subscribeLogsError);
+        }
 
         return new RpcProbeResult(
             client.ChainId,
@@ -199,6 +228,33 @@ public sealed partial class RpcCapabilityProbe : Transient
             ethGetLogsLimit,
             errors.Count == 0 ? null : [.. errors]
         );
+    }
+
+    public static async Task<(bool Supported, RpcCapabilityError? Error)> ProbeSubscriptionAsync(
+        RpcCapability capability,
+        Func<CancellationToken, Task<string>> subscribeAsync,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(_subscriptionProbeTimeout);
+            string subscriptionId = await subscribeAsync(cts.Token);
+            return String.IsNullOrWhiteSpace(subscriptionId)
+                ? (false, new RpcCapabilityError(capability, "eth_subscribe returned an empty subscription id."))
+                : (true, null);
+        }
+        catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested)
+        {
+            return (false, new RpcCapabilityError(
+                capability,
+                $"eth_subscribe probe timed out after {_subscriptionProbeTimeout.TotalSeconds} seconds."));
+        }
+        catch(RpcException ex)
+        {
+            return (false, new RpcCapabilityError(capability, ex.Message));
+        }
     }
 
     public static async Task<(bool Supported, RpcCapabilityError? Error)> ProbeCreateAccessListAsync(

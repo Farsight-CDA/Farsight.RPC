@@ -8,22 +8,25 @@ import Navbar from "./Navbar";
 const RequireAuth: ParentComponent = (props) => {
   const auth = useAuth();
   const referenceData = useReferenceData();
-  return auth.isAuthenticated() ? (
-    <div class="flex h-screen flex-col overflow-hidden bg-transparent">
-      <Navbar />
-      <Show
-        when={referenceData.isReferenceDataReady()}
-        fallback={
-          <div class="flex flex-1 flex-col items-center justify-center gap-3 py-24">
-            <LoadingSpinner class="size-8 text-b-accent" />
-          </div>
-        }
-      >
-        {props.children}
-      </Show>
-    </div>
-  ) : (
-    <Navigate href="/login" />
+  return (
+    <Show
+      when={auth.isAuthenticated()}
+      fallback={<Navigate href="/login" />}
+    >
+      <div class="flex h-screen flex-col overflow-hidden bg-transparent">
+        <Navbar />
+        <Show
+          when={referenceData.isReferenceDataReady()}
+          fallback={
+            <div class="flex flex-1 flex-col items-center justify-center gap-3 py-24">
+              <LoadingSpinner class="size-8 text-b-accent" />
+            </div>
+          }
+        >
+          {props.children}
+        </Show>
+      </div>
+    </Show>
   );
 };
 

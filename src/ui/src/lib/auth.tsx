@@ -1,7 +1,9 @@
 import {
   createContext,
   useContext,
+  createEffect,
   createSignal,
+  onCleanup,
   type ParentComponent,
 } from "solid-js";
 import {
@@ -38,6 +40,20 @@ interface AuthContextValue extends AuthState {
 
 const STORAGE_KEY = "farsight_rpc_auth";
 
+/** Largest delay setTimeout accepts before overflowing (~24.8 days). */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function readBearerToken(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): string | null {
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
+  const value = headers.get("Authorization");
+  return value?.startsWith("Bearer ") ? value.slice("Bearer ".length) : null;
+}
+
 const AuthContext = createContext<AuthContextValue>();
 
 export function loadStoredAuth(): AuthState {
@@ -64,15 +80,7 @@ export const AuthProvider: ParentComponent<AuthProviderProps> = (props) => {
   const [username, setUsername] = createSignal(initial.username);
   const [expiresUtc, setExpiresUtc] = createSignal(initial.expiresUtc);
 
-  const isAuthenticated = () => {
-    const exp = expiresUtc();
-    if (!token() || !exp) return false;
-    if (new Date(exp) <= new Date()) {
-      logout();
-      return false;
-    }
-    return true;
-  };
+  const isAuthenticated = () => token() !== null && expiresUtc() !== null;
 
   const applyAuthState = (state: AuthState): AuthState => {
     setToken(state.token);
@@ -81,6 +89,53 @@ export const AuthProvider: ParentComponent<AuthProviderProps> = (props) => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     return state;
   };
+
+  const logout = () => {
+    setToken(null);
+    setUsername(null);
+    setExpiresUtc(null);
+    localStorage.removeItem(STORAGE_KEY);
+  };
+
+  // End the session as soon as the JWT expires instead of waiting for requests to fail.
+  createEffect(() => {
+    const exp = expiresUtc();
+    if (!token() || !exp) return;
+
+    const expiresAt = new Date(exp).getTime();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      const remaining = expiresAt - Date.now();
+      if (!(remaining > 0)) {
+        logout();
+        return;
+      }
+      timer = setTimeout(check, Math.min(remaining, MAX_TIMEOUT_MS));
+    };
+    check();
+    onCleanup(() => clearTimeout(timer));
+  });
+
+  // The server can still reject a token early (e.g. signing key rotated or clock skew).
+  // Any 401 for a request authenticated with the current token ends the session.
+  // Requests made with an older token are ignored so they cannot end a newer session.
+  const originalFetch = window.fetch;
+  const authAwareFetch: typeof fetch = async (input, init) => {
+    const response = await originalFetch.call(window, input, init);
+    if (response.status === 401) {
+      const current = token();
+      if (current && readBearerToken(input, init) === current) {
+        logout();
+      }
+    }
+    return response;
+  };
+  window.fetch = authAwareFetch;
+  onCleanup(() => {
+    if (window.fetch === authAwareFetch) {
+      window.fetch = originalFetch;
+    }
+  });
 
   const login = async (user: string, password: string): Promise<LoginResult> => {
     const response = await fetch("/api/Auth/Login", {
@@ -179,13 +234,6 @@ export const AuthProvider: ParentComponent<AuthProviderProps> = (props) => {
       username: data.username,
       expiresUtc: data.expiresUtc,
     });
-  };
-
-  const logout = () => {
-    setToken(null);
-    setUsername(null);
-    setExpiresUtc(null);
-    localStorage.removeItem(STORAGE_KEY);
   };
 
   const value: AuthContextValue = {

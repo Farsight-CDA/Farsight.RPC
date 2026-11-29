@@ -16,11 +16,13 @@ import SettingsIcon from "../components/icons/SettingsIcon";
 import ProviderIcon from "../components/icons/ProviderIcon";
 import EnvironmentIcon from "../components/icons/EnvironmentIcon";
 import RuleIcon from "../components/icons/RuleIcon";
+import TagIcon from "../components/icons/TagIcon";
+import CheckIcon from "../components/icons/CheckIcon";
 import WarningIcon from "../components/icons/WarningIcon";
 import ChevronDownIcon from "../components/icons/ChevronDownIcon";
 import { useEnvironment } from "../lib/environment-context";
 import { useApplicationData } from "../lib/application-data";
-import { highestChainRuleFailureSeverity } from "../lib/rule-validation";
+import { highestChainCheckFailureSeverity } from "../lib/check-validation";
 
 function EnvironmentSelector() {
   const environment = useEnvironment();
@@ -93,17 +95,17 @@ const ApplicationLayout: ParentComponent = (props) => {
   const environment = useEnvironment();
   const applicationData = useApplicationData();
 
-  const ruleFailureSeverity = createMemo(() => {
+  const checkFailureSeverity = createMemo(() => {
     const selectedEnvironment = environment.selectedEnvironmentId();
     const chains = environment.environments().find(
       (env) => env.id === selectedEnvironment,
     )?.chains;
     if (!chains || chains.length === 0) return null;
-    return highestChainRuleFailureSeverity(
+    return highestChainCheckFailureSeverity(
       selectedEnvironment,
       chains,
       applicationData.rpcs.data(),
-      applicationData.rules.data(),
+      applicationData.checks.data(),
     );
   });
 
@@ -122,11 +124,15 @@ const ApplicationLayout: ParentComponent = (props) => {
     if (path.includes("/general")) return "general";
     if (path.includes("/providers")) return "providers";
     if (path.includes("/rules")) return "rules";
+    if (path.includes("/tags")) return "tags";
+    if (path.includes("/checks")) return "checks";
     return "rpcs";
   };
 
   const isRpcsTab = () => getActiveTab() === "rpcs";
-  const isRulesTab = () => getActiveTab() === "rules";
+  // Rules are environment independent; tags and checks show their state for the selected environment.
+  const showsEnvironmentSelector = () =>
+    ["rpcs", "tags", "checks"].includes(getActiveTab());
 
   const applicationHref = (tab: string) => {
     const query = new URLSearchParams();
@@ -183,10 +189,10 @@ const ApplicationLayout: ParentComponent = (props) => {
                 }}
               />
               {application()?.name}
-              <Show when={ruleFailureSeverity()}>
+              <Show when={checkFailureSeverity()}>
                 <WarningIcon
                   class={`size-5 ${
-                    ruleFailureSeverity() === "Red"
+                    checkFailureSeverity() === "Red"
                       ? "text-red-400"
                       : "text-amber-300"
                   }`}
@@ -226,6 +232,18 @@ const ApplicationLayout: ParentComponent = (props) => {
               active: getActiveTab() === "rules",
             },
             {
+              href: applicationHref("tags"),
+              label: "Tags",
+              icon: <TagIcon class="size-3.5" />,
+              active: getActiveTab() === "tags",
+            },
+            {
+              href: applicationHref("checks"),
+              label: "Checks",
+              icon: <CheckIcon class="size-3.5" />,
+              active: getActiveTab() === "checks",
+            },
+            {
               href: applicationHref("api-keys"),
               label: "API Keys",
               icon: <KeyIcon class="size-3.5" />,
@@ -233,7 +251,7 @@ const ApplicationLayout: ParentComponent = (props) => {
             },
           ]}
           trailing={
-            <Show when={isRpcsTab() || isRulesTab()}>
+            <Show when={showsEnvironmentSelector()}>
               <EnvironmentSelector />
             </Show>
           }

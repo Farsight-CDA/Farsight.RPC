@@ -12,6 +12,8 @@ import ApplicationGeneralPage from "./pages/ApplicationGeneralPage";
 import ApplicationEnvironmentsPage from "./pages/ApplicationEnvironmentsPage";
 import ApplicationProvidersPage from "./pages/ApplicationProvidersPage";
 import ApplicationRulesPage from "./pages/ApplicationRulesPage";
+import ApplicationTagsPage from "./pages/ApplicationTagsPage";
+import ApplicationChecksPage from "./pages/ApplicationChecksPage";
 import {
   ReferenceDataProvider,
   type ReferenceDataSnapshot,
@@ -118,6 +120,8 @@ export default function App(props: AppProps) {
             <Route path="/general" component={ApplicationGeneralPage} />
             <Route path="/providers" component={ApplicationProvidersPage} />
             <Route path="/rules" component={ApplicationRulesPage} />
+            <Route path="/tags" component={ApplicationTagsPage} />
+            <Route path="/checks" component={ApplicationChecksPage} />
           </Route>
           <Route path="*" component={() => <Navigate href="/" />} />
         </Router>

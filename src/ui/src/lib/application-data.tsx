@@ -33,15 +33,37 @@ export type ConsumerApiKeySummary = {
 
 export type ApplicationRpcRule = {
   id: string;
-  environmentId: string;
   name: string;
-  chains: string[];
   allOf: string[];
   anyOf: string[];
-  severity: RpcRuleSeverity;
 };
 
-export type RpcRuleSeverity = "Yellow" | "Red";
+export type RpcTagType = "Manual" | "Automatic";
+
+export type RpcTagSelection = "All" | "First";
+
+export type ApplicationRpcTag = {
+  id: string;
+  name: string;
+  description: string;
+  type: RpcTagType;
+  selection: RpcTagSelection | null;
+  ruleIds: string[];
+};
+
+export type RpcCheckSeverity = "Yellow" | "Red";
+
+export type ApplicationRpcCheckRequirement = {
+  tagId: string;
+  minCount: number;
+};
+
+export type ApplicationRpcCheck = {
+  id: string;
+  name: string;
+  severity: RpcCheckSeverity;
+  requirements: ApplicationRpcCheckRequirement[];
+};
 
 export type ApplicationRpc = {
   id: string;
@@ -53,6 +75,10 @@ export type ApplicationRpc = {
   capabilities: string[];
   ethGetLogsLimit: number | null;
   order: number;
+  // Tags the RPC currently carries, resolved by the server.
+  tagIds: string[];
+  // Manual tags assigned to the RPC whose rules it no longer satisfies.
+  invalidTagIds: string[];
 };
 
 type PublicRpc = {
@@ -68,6 +94,8 @@ type ApplicationDetail = {
   apiKeys: ConsumerApiKeySummary[];
   color: string;
   rules: ApplicationRpcRule[];
+  tags: ApplicationRpcTag[];
+  checks: ApplicationRpcCheck[];
 };
 
 type ListController<T> = {
@@ -83,11 +111,15 @@ type ApplicationDataContextValue = {
   setSelectedEnvironmentId: Setter<string | undefined>;
   apiKeys: ListController<ConsumerApiKeySummary>;
   rules: ListController<ApplicationRpcRule>;
+  tags: ListController<ApplicationRpcTag>;
+  checks: ListController<ApplicationRpcCheck>;
   rpcs: ListController<ApplicationRpc>;
   publicRpcs: ListController<PublicRpc>;
   rpcsByEnvironment: Accessor<Record<string, ApplicationRpc[]>>;
   refreshApplication: () => Promise<void>;
   refreshRpcs: () => Promise<void>;
+  // Reloads rules, tags and checks, then the RPCs whose tags the server resolves from them.
+  refreshValidation: () => Promise<void>;
   addEnvironmentChain: (environmentId: string, chain: string) => Promise<void>;
   removeEnvironmentChain: (
     environmentId: string,
@@ -157,6 +189,10 @@ export function ApplicationDataProvider(props: ParentProps) {
   const [rulesState, setRulesState] = createSignal<LoadState>("idle");
   const [rulesError, setRulesError] = createSignal<Error | null>(null);
 
+  // Tags and checks arrive with the rules in the application detail, so they share its load state.
+  const [tags, setTags] = createSignal<ApplicationRpcTag[]>([]);
+  const [checks, setChecks] = createSignal<ApplicationRpcCheck[]>([]);
+
   const [loadedDetailKey, setLoadedDetailKey] = createSignal<string | null>(
     null,
   );
@@ -201,6 +237,8 @@ export function ApplicationDataProvider(props: ParentProps) {
     setApiKeysState("idle");
     setApiKeysError(null);
     setRules([]);
+    setTags([]);
+    setChecks([]);
     setRulesState("idle");
     setRulesError(null);
     setLoadedDetailKey(null);
@@ -254,6 +292,8 @@ export function ApplicationDataProvider(props: ParentProps) {
         setApiKeys(detail.apiKeys);
         setApiKeysState("ready");
         setRules(detail.rules);
+        setTags(detail.tags);
+        setChecks(detail.checks);
         setRulesState("ready");
         setLoadedDetailKey(requestKey);
       } catch (error) {
@@ -345,8 +385,10 @@ export function ApplicationDataProvider(props: ParentProps) {
                 throw new Error("Failed to load RPCs");
               }
               const data = (await response.json()) as {
-                rpcs: ApplicationRpc[];
+                rpcs: Omit<ApplicationRpc, "tagIds" | "invalidTagIds">[];
                 publicRpcs: Omit<PublicRpc, "environmentId">[];
+                tagIdsByRpcId: Record<string, string[]>;
+                invalidTagIdsByRpcId: Record<string, string[]>;
               };
               return {
                 environmentId: environment.id,
@@ -354,6 +396,8 @@ export function ApplicationDataProvider(props: ParentProps) {
                   ...rpc,
                   environmentId: environment.id,
                   applicationId: id,
+                  tagIds: data.tagIdsByRpcId[rpc.id] ?? [],
+                  invalidTagIds: data.invalidTagIdsByRpcId[rpc.id] ?? [],
                 })),
                 publicRpcs: data.publicRpcs.map((rpc) => ({
                   ...rpc,
@@ -385,6 +429,12 @@ export function ApplicationDataProvider(props: ParentProps) {
       activeRpcsLoad = null;
       activeRpcsLoadKey = null;
     }
+  };
+
+  const refreshValidation = async () => {
+    // Sequential on purpose: refreshRpcs skips loading while the application detail is refreshing.
+    await refreshApplication();
+    await refreshRpcs();
   };
 
   const updateEnvironmentChains = async (
@@ -589,6 +639,16 @@ export function ApplicationDataProvider(props: ParentProps) {
       state: rulesState,
       error: rulesError,
     },
+    tags: {
+      data: tags,
+      state: rulesState,
+      error: rulesError,
+    },
+    checks: {
+      data: checks,
+      state: rulesState,
+      error: rulesError,
+    },
     rpcs: {
       data: rpcs,
       state: rpcsState,
@@ -602,6 +662,7 @@ export function ApplicationDataProvider(props: ParentProps) {
     rpcsByEnvironment,
     refreshApplication,
     refreshRpcs,
+    refreshValidation,
     addEnvironmentChain,
     removeEnvironmentChain,
   };

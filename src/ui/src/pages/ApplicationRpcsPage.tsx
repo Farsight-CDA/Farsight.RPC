@@ -13,6 +13,9 @@ import ChevronDownIcon from "../components/icons/ChevronDownIcon";
 import CheckmarkIcon from "../components/icons/CheckmarkIcon";
 import CopyIcon from "../components/icons/CopyIcon";
 import WarningIcon from "../components/icons/WarningIcon";
+import TagIcon from "../components/icons/TagIcon";
+import CheckSeverityBadge from "../components/CheckSeverityBadge";
+import RpcTagChip from "../components/RpcTagChip";
 import {
   allRpcCapabilities,
   formatRpcCapability,
@@ -30,8 +33,15 @@ import {
 import {
   useApplicationData,
   type ApplicationRpc,
+  type ApplicationRpcTag,
+  type RpcCheckSeverity,
 } from "../lib/application-data";
-import { chainRuleFailureSeverity } from "../lib/rule-validation";
+import {
+  evaluateChainChecks,
+  highestCheckFailureSeverity,
+  ruleMatchesCapabilities,
+  type CheckFailure,
+} from "../lib/check-validation";
 import { useEnvironment } from "../lib/environment-context";
 import { createCopyFeedback } from "../lib/createCopyFeedback";
 
@@ -240,6 +250,8 @@ export default function ApplicationRpcsPage() {
   const publicRpcs = applicationData.publicRpcs.data;
   const publicRpcsState = applicationData.publicRpcs.state;
   const rules = applicationData.rules.data;
+  const tags = applicationData.tags.data;
+  const checks = applicationData.checks.data;
 
   const environment = useEnvironment();
   const selectedEnvironment = createMemo(
@@ -315,6 +327,14 @@ export default function ApplicationRpcsPage() {
   );
   const [disableChainLoading, setDisableChainLoading] = createSignal(false);
 
+  const [rpcToTag, setRpcToTag] = createSignal<ApplicationRpc | null>(null);
+  const [tagMutationTagId, setTagMutationTagId] = createSignal<string | null>(
+    null,
+  );
+  const [tagMutationError, setTagMutationError] = createSignal<string | null>(
+    null,
+  );
+
   // Drag and drop state
   const [dragRpcId, setDragRpcId] = createSignal<string | null>(null);
   const [dragOverIndex, setDragOverIndex] = createSignal<number | null>(null);
@@ -346,18 +366,65 @@ export default function ApplicationRpcsPage() {
     );
   };
 
-  const failingChains = createMemo(() => {
+  const checkFailuresByChain = createMemo(() => {
     const envId = environment.selectedEnvironmentId();
-    if (!envId) return new Map<string, "Yellow" | "Red">();
-    const allRules = rules();
+    const result = new Map<string, CheckFailure[]>();
+    if (!envId) return result;
+    const allChecks = checks();
     const allRpcs = rpcs();
-    const result = new Map<string, "Yellow" | "Red">();
     for (const chain of availableChains()) {
-      const severity = chainRuleFailureSeverity(chain, envId, allRpcs, allRules);
-      if (severity) result.set(chain, severity);
+      const failures = evaluateChainChecks(chain, envId, allRpcs, allChecks);
+      if (failures.length > 0) result.set(chain, failures);
     }
     return result;
   });
+
+  const failingChains = createMemo(() => {
+    const result = new Map<string, RpcCheckSeverity>();
+    for (const [chain, failures] of checkFailuresByChain()) {
+      result.set(chain, highestCheckFailureSeverity(failures)!);
+    }
+    return result;
+  });
+
+  const tagsById = createMemo(
+    () => new Map(tags().map((tag) => [tag.id, tag])),
+  );
+
+  const rulesById = createMemo(
+    () => new Map(rules().map((rule) => [rule.id, rule])),
+  );
+
+  const manualTags = createMemo(() =>
+    tags()
+      .filter((tag) => tag.type === "Manual")
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+
+  const rpcTags = (rpc: ApplicationRpc) =>
+    rpc.tagIds
+      .map((tagId) => tagsById().get(tagId))
+      .filter((tag): tag is ApplicationRpcTag => tag !== undefined)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  const rpcInvalidTags = (rpc: ApplicationRpc) =>
+    rpc.invalidTagIds
+      .map((tagId) => tagsById().get(tagId))
+      .filter((tag): tag is ApplicationRpcTag => tag !== undefined)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+  const failingTagRuleNames = (tag: ApplicationRpcTag, rpc: ApplicationRpc) =>
+    tag.ruleIds
+      .map((ruleId) => rulesById().get(ruleId))
+      .filter(
+        (rule) =>
+          rule !== undefined && !ruleMatchesCapabilities(rule, rpc.capabilities),
+      )
+      .map((rule) => rule!.name)
+      .sort((a, b) => a.localeCompare(b));
+
+  const describeUnmetRequirement = (tagId: string, minCount: number, count: number) =>
+    `${count}/${minCount} ${tagsById().get(tagId)?.name ?? "unknown tag"}`;
 
   const highestFailureSeverity = createMemo(() =>
     Array.from(failingChains().values()).includes("Red") ? "Red" : "Yellow",
@@ -930,6 +997,51 @@ export default function ApplicationRpcsPage() {
     }
   };
 
+  // The RPC in the tag dialog, kept in sync with refreshed RPC data.
+  const taggedRpc = createMemo(() => {
+    const rpc = rpcToTag();
+    if (!rpc) return null;
+    return rpcs().find((item) => item.id === rpc.id) ?? rpc;
+  });
+
+  const closeTagModal = () => {
+    if (!tagMutationTagId()) setRpcToTag(null);
+  };
+
+  const toggleManualTag = async (tag: ApplicationRpcTag, assign: boolean) => {
+    const token = auth.token;
+    const app = applicationId();
+    const rpc = taggedRpc();
+    if (!token || !app || !rpc) return;
+
+    setTagMutationError(null);
+    setTagMutationTagId(tag.id);
+    try {
+      const response = await fetch(
+        `/api/Applications/${app}/Tags/${tag.id}/Rpcs/${rpc.id}`,
+        {
+          method: assign ? "PUT" : "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(
+            response,
+            assign ? "Failed to assign tag" : "Failed to remove tag",
+          ),
+        );
+      }
+      await applicationData.refreshRpcs();
+    } catch (err) {
+      setTagMutationError(
+        err instanceof Error ? err.message : "Failed to update tag",
+      );
+    } finally {
+      setTagMutationTagId(null);
+    }
+  };
+
   const getProviderName = (providerId: string) => {
     const provider = providers().find((p) => p.id === providerId);
     return provider?.name ?? "Unknown";
@@ -1074,7 +1186,7 @@ export default function ApplicationRpcsPage() {
                               : "text-amber-300"
                           }`}
                         />
-                        <span>Ruleset issues</span>
+                        <span>Failing checks</span>
                         <span class="tabular-nums">({failingChains().size})</span>
                       </button>
                     </Show>
@@ -1326,7 +1438,7 @@ export default function ApplicationRpcsPage() {
                                       onClick={() => setFilterFailingOnly(false)}
                                       class="btn btn-sm btn-interactive btn-secondary"
                                     >
-                                      Clear ruleset filter
+                                      Clear check filter
                                     </button>
                                   </>
                                 </Show>
@@ -1355,6 +1467,35 @@ export default function ApplicationRpcsPage() {
                             {activeChainRpcs().length !== 1 ? "s" : ""} ·{" "}
                             {selectedEnvironment()?.name}
                           </p>
+                          <Show when={checkFailuresByChain().get(activeChain()!)}>
+                            {(failures) => (
+                              <div class="mt-3 flex flex-col gap-1.5">
+                                <For each={failures()}>
+                                  {(failure) => (
+                                    <div class="flex flex-wrap items-center gap-2">
+                                      <CheckSeverityBadge
+                                        severity={failure.check.severity}
+                                      />
+                                      <span class="text-xs font-bold uppercase tracking-wider text-b-ink/80">
+                                        {failure.check.name}
+                                      </span>
+                                      <span class="text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/45">
+                                        {failure.unmetRequirements
+                                          .map((requirement) =>
+                                            describeUnmetRequirement(
+                                              requirement.tagId,
+                                              requirement.minCount,
+                                              requirement.count,
+                                            ),
+                                          )
+                                          .join(" · ")}
+                                      </span>
+                                    </div>
+                                  )}
+                                </For>
+                              </div>
+                            )}
+                          </Show>
                         </div>
                         <div class="flex shrink-0 flex-col self-start sm:self-center">
                           <button
@@ -1470,6 +1611,30 @@ export default function ApplicationRpcsPage() {
                                             </p>
                                           )}
                                         </Show>
+                                        <Show
+                                          when={
+                                            rpc.tagIds.length > 0 ||
+                                            rpc.invalidTagIds.length > 0
+                                          }
+                                        >
+                                          <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                                            <For each={rpcTags(rpc)}>
+                                              {(tag) => <RpcTagChip tag={tag} />}
+                                            </For>
+                                            <For each={rpcInvalidTags(rpc)}>
+                                              {(tag) => (
+                                                <RpcTagChip
+                                                  tag={tag}
+                                                  invalid
+                                                  title={`Assigned, but fails: ${failingTagRuleNames(
+                                                    tag,
+                                                    rpc,
+                                                  ).join(", ")}`}
+                                                />
+                                              )}
+                                            </For>
+                                          </div>
+                                        </Show>
                                         <Show when={rpc.capabilities.length > 0}>
                                           <div class="mt-3 flex flex-wrap items-center gap-1.5">
                                             <For
@@ -1492,6 +1657,25 @@ export default function ApplicationRpcsPage() {
                                         </Show>
                                       </div>
                                       <div class="flex shrink-0 items-center gap-2">
+                                        <Show when={manualTags().length > 0}>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setTagMutationError(null);
+                                              setRpcToTag(rpc);
+                                            }}
+                                            disabled={
+                                              createRpcLoading() ||
+                                              deleteRpcLoading() ||
+                                              editRpcLoading() ||
+                                              orderUpdateLoading()
+                                            }
+                                            class="btn btn-sm btn-interactive btn-disabled btn-secondary"
+                                            title="Manual tags"
+                                          >
+                                            <TagIcon class="size-4" />
+                                          </button>
+                                        </Show>
                                         <button
                                           type="button"
                                           onClick={() => openEditRpcModal(rpc)}
@@ -1966,6 +2150,100 @@ export default function ApplicationRpcsPage() {
               <LoadingSpinner class="size-3.5" />
             </Show>
             {deleteRpcLoading() ? "Deleting…" : "Delete"}
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={() => rpcToTag() !== null}
+        onClose={closeTagModal}
+        wide
+        zClass="z-[55]"
+        labelledBy="rpc-tags-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
+          Manual Tags
+        </p>
+        <h3
+          id="rpc-tags-title"
+          class="mb-2 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+        >
+          Tag RPC
+        </h3>
+        <p class="mb-6 text-xs font-mono text-b-ink/40 break-all">
+          {taggedRpc()?.address}
+        </p>
+
+        <div class="mb-6 flex flex-col gap-2">
+          <For each={manualTags()}>
+            {(tag) => {
+              const rpc = () => taggedRpc()!;
+              const isValid = () => rpc().tagIds.includes(tag.id);
+              const isInvalid = () => rpc().invalidTagIds.includes(tag.id);
+              const isAssigned = () => isValid() || isInvalid();
+              const failingRules = () => failingTagRuleNames(tag, rpc());
+              const isBusy = () => tagMutationTagId() !== null;
+              return (
+                <div
+                  class={`flex items-center justify-between gap-3 border px-3 py-2.5 ${
+                    isInvalid()
+                      ? "border-amber-500/30 bg-amber-500/5"
+                      : "border-b-border bg-b-paper/30"
+                  }`}
+                >
+                  <div class="min-w-0 flex-1">
+                    <RpcTagChip tag={tag} invalid={isInvalid()} />
+                    <Show when={tag.description}>
+                      <p class="mt-1.5 text-xs font-semibold text-b-ink/60">
+                        {tag.description}
+                      </p>
+                    </Show>
+                    <Show when={failingRules().length > 0}>
+                      <p
+                        class={`mt-1.5 text-[0.65rem] font-bold uppercase tracking-wider ${
+                          isInvalid() ? "text-amber-300" : "text-b-ink/40"
+                        }`}
+                      >
+                        {isInvalid() ? "Assigned, but fails: " : "Fails: "}
+                        {failingRules().join(", ")}
+                      </p>
+                    </Show>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void toggleManualTag(tag, !isAssigned())}
+                    disabled={
+                      isBusy() || (!isAssigned() && failingRules().length > 0)
+                    }
+                    class={`btn btn-sm btn-interactive btn-disabled shrink-0 ${
+                      isAssigned() ? "btn-secondary" : "btn-primary"
+                    }`}
+                  >
+                    <Show when={tagMutationTagId() === tag.id}>
+                      <LoadingSpinner class="size-3.5" />
+                    </Show>
+                    {isAssigned() ? "Remove" : "Assign"}
+                  </button>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+
+        <Show when={tagMutationError()}>
+          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+            {tagMutationError()}
+          </p>
+        </Show>
+
+        <div class="flex justify-end">
+          <button
+            type="button"
+            onClick={closeTagModal}
+            disabled={tagMutationTagId() !== null}
+            class="btn btn-md btn-interactive btn-disabled btn-secondary"
+          >
+            Done
           </button>
         </div>
       </Modal>

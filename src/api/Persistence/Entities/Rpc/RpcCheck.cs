@@ -7,7 +7,6 @@ public sealed class RpcCheck
 {
     public required Guid Id { get; init; }
     public required Guid ApplicationId { get; init; }
-    public required string Name { get; set; }
     public required RpcCheckSeverity Severity { get; set; }
 
     //Navigation Property

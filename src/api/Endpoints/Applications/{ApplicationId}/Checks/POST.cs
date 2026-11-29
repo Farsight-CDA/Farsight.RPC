@@ -1,5 +1,4 @@
 using Farsight.Rpc.Api.Auth;
-using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Types;
@@ -13,7 +12,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 {
     public sealed record Request(
         [property: RouteParam] Guid ApplicationId,
-        string Name,
         RpcCheckSeverity Severity,
         CheckRequirementRequest[] Requirements
     );
@@ -22,8 +20,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
     {
         public Validator()
         {
-            RuleFor(x => x.Name).ApplyNameValidation();
-
             RuleFor(x => x.Severity)
                 .IsInEnum()
                 .WithMessage("Severity is invalid.");
@@ -57,7 +53,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         {
             Id = Guid.NewGuid(),
             ApplicationId = req.ApplicationId,
-            Name = req.Name,
             Severity = req.Severity,
         };
 

@@ -19,14 +19,9 @@ import {
   type ApplicationRpcCheck,
   type RpcCheckSeverity,
 } from "../lib/application-data";
-import { evaluateChainChecks } from "../lib/check-validation";
+import { compareChecksBySeverity, evaluateChainChecks } from "../lib/check-validation";
 import { useEnvironment } from "../lib/environment-context";
 import { readErrorMessage } from "../lib/error-groups";
-import {
-  nameValidationHint,
-  nameValidationPattern,
-  validateName,
-} from "../lib/name-validation";
 
 type RequirementDraft = {
   tagId: string;
@@ -66,7 +61,6 @@ export default function ApplicationChecksPage() {
 
   const [isModalOpen, setIsModalOpen] = createSignal(false);
   const [editingCheck, setEditingCheck] = createSignal<ApplicationRpcCheck | null>(null);
-  const [name, setName] = createSignal("");
   const [severity, setSeverity] = createSignal<RpcCheckSeverity>("Yellow");
   const [requirements, setRequirements] = createSignal<RequirementDraft[]>([]);
   const [modalError, setModalError] = createSignal<string | null>(null);
@@ -77,7 +71,7 @@ export default function ApplicationChecksPage() {
   const [deleteLoading, setDeleteLoading] = createSignal(false);
 
   const sortedChecks = createMemo(() =>
-    [...checks()].sort((a, b) => a.name.localeCompare(b.name)),
+    [...checks()].sort(compareChecksBySeverity),
   );
 
   const sortedTags = createMemo(() =>
@@ -91,6 +85,34 @@ export default function ApplicationChecksPage() {
       environment
         .environments()
         .find((env) => env.id === environment.selectedEnvironmentId()) ?? null,
+  );
+
+  const CheckSummary = (props: { check: ApplicationRpcCheck }) => (
+    <div class="flex flex-wrap items-center gap-2">
+      <CheckSeverityBadge severity={props.check.severity} />
+      <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/50">
+        Requires per chain:
+      </span>
+      <For each={props.check.requirements}>
+        {(requirement) => (
+          <span class="inline-flex items-center gap-1.5">
+            <span class="font-mono text-xs font-bold text-b-ink/70">
+              ≥{requirement.minCount}×
+            </span>
+            <Show
+              when={tagsById().get(requirement.tagId)}
+              fallback={
+                <span class="text-[0.65rem] font-bold uppercase text-b-ink/40">
+                  Unknown tag
+                </span>
+              }
+            >
+              {(tag) => <RpcTagChip tag={tag()} />}
+            </Show>
+          </span>
+        )}
+      </For>
+    </div>
   );
 
   const failingChains = (check: ApplicationRpcCheck) => {
@@ -121,7 +143,6 @@ export default function ApplicationChecksPage() {
 
   const openCreateModal = () => {
     setEditingCheck(null);
-    setName("");
     setSeverity("Yellow");
     setRequirements([{ tagId: sortedTags()[0]?.id ?? "", minCount: "1" }]);
     setModalError(null);
@@ -130,7 +151,6 @@ export default function ApplicationChecksPage() {
 
   const openEditModal = (check: ApplicationRpcCheck) => {
     setEditingCheck(check);
-    setName(check.name);
     setSeverity(check.severity);
     setRequirements(
       check.requirements.map((requirement) => ({
@@ -193,7 +213,7 @@ export default function ApplicationChecksPage() {
     const appId = applicationData.applicationId();
     if (!token || !appId) return;
 
-    const validationError = validateName(name()) ?? validateRequirements();
+    const validationError = validateRequirements();
     if (validationError) {
       setModalError(validationError);
       return;
@@ -204,7 +224,6 @@ export default function ApplicationChecksPage() {
     try {
       const check = editingCheck();
       const body = {
-        name: name(),
         severity: severity(),
         requirements: requirements().map((requirement) => ({
           tagId: requirement.tagId,
@@ -330,36 +349,7 @@ export default function ApplicationChecksPage() {
                     <div class="flex flex-col gap-3 border border-b-border bg-b-paper/40 p-4 shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors hover:border-b-border-hover sm:flex-row sm:items-center sm:justify-between">
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-col gap-2">
-                          <div class="flex min-w-0 items-center gap-3">
-                            <CheckSeverityBadge severity={check.severity} />
-                            <span class="min-w-0 truncate font-['Anton',sans-serif] text-lg tracking-wide text-b-ink">
-                              {check.name}
-                            </span>
-                          </div>
-                          <div class="flex flex-wrap items-center gap-2">
-                            <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/50">
-                              Requires per chain:
-                            </span>
-                            <For each={check.requirements}>
-                              {(requirement) => (
-                                <span class="inline-flex items-center gap-1.5">
-                                  <span class="font-mono text-xs font-bold text-b-ink/70">
-                                    ≥{requirement.minCount}×
-                                  </span>
-                                  <Show
-                                    when={tagsById().get(requirement.tagId)}
-                                    fallback={
-                                      <span class="text-[0.65rem] font-bold uppercase text-b-ink/40">
-                                        Unknown tag
-                                      </span>
-                                    }
-                                  >
-                                    {(tag) => <RpcTagChip tag={tag()} />}
-                                  </Show>
-                                </span>
-                              )}
-                            </For>
-                          </div>
+                          <CheckSummary check={check} />
                           <Show when={selectedEnvironment()}>
                             <Show
                               when={failingChains(check).length > 0}
@@ -475,31 +465,6 @@ export default function ApplicationChecksPage() {
         </h3>
 
         <div class="flex flex-col gap-6">
-          <div class="flex flex-col gap-2">
-            <label
-              for="check-name"
-              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-            >
-              Name
-            </label>
-            <input
-              id="check-name"
-              type="text"
-              required
-              pattern={nameValidationPattern}
-              value={name()}
-              onInput={(e) => {
-                setName(e.currentTarget.value);
-                setModalError(null);
-              }}
-              disabled={modalLoading()}
-              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50"
-              placeholder="Archive available"
-              title={nameValidationHint}
-              autocomplete="off"
-            />
-          </div>
-
           <div>
             <p class="mb-3 text-xs font-bold uppercase tracking-widest text-b-ink/70">
               Severity
@@ -650,11 +615,12 @@ export default function ApplicationChecksPage() {
         >
           Delete check
         </h3>
-        <p class="mb-8 text-sm font-semibold text-b-ink/70">
-          Permanently delete check{" "}
-          <span class="font-bold text-b-ink">{checkToDelete()!.name}</span>? This
-          cannot be undone.
+        <p class="mb-4 text-sm font-semibold text-b-ink/70">
+          Permanently delete this check? This cannot be undone.
         </p>
+        <div class="mb-8 border border-b-border bg-b-paper/40 p-3">
+          <CheckSummary check={checkToDelete()!} />
+        </div>
 
         <Show when={deleteError()}>
           <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">

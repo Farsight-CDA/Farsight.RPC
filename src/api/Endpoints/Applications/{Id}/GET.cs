@@ -46,7 +46,6 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
 
     public sealed record CheckSummary(
         Guid Id,
-        string Name,
         RpcCheckSeverity Severity,
         CheckRequirementSummary[] Requirements
     );
@@ -129,12 +128,11 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             .AsNoTracking()
             .Include(check => check.Requirements)
             .Where(check => check.ApplicationId == req.ApplicationId)
-            .OrderBy(check => check.Name)
+            .OrderByDescending(check => check.Severity)
             .ThenBy(check => check.Id)
             .ToArrayAsync(ct))
             .Select(check => new CheckSummary(
                 check.Id,
-                check.Name,
                 check.Severity,
                 [.. check.Requirements!
                     .OrderBy(requirement => requirement.TagId)

@@ -1,5 +1,4 @@
 using Farsight.Rpc.Api.Auth;
-using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Types;
@@ -14,7 +13,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     public sealed record Request(
         [property: RouteParam] Guid ApplicationId,
         [property: RouteParam] Guid CheckId,
-        string? Name,
         RpcCheckSeverity? Severity,
         CheckRequirementRequest[]? Requirements
     );
@@ -23,10 +21,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     {
         public Validator()
         {
-            When(
-                x => x.Name is not null,
-                () => RuleFor(x => x.Name!).ApplyNameValidation());
-
             When(
                 x => x.Severity is not null,
                 () => RuleFor(x => x.Severity!.Value)
@@ -54,11 +48,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         if(check is null)
         {
             ThrowError("Check not found.", 404);
-        }
-
-        if(req.Name is not null)
-        {
-            check.Name = req.Name;
         }
 
         if(req.Severity is RpcCheckSeverity severity)

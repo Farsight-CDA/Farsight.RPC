@@ -13,7 +13,6 @@ public sealed class RpcCheckEFConfiguration : IEntityTypeConfiguration<RpcCheck>
 
         entity.Property(x => x.Id);
         entity.Property(x => x.ApplicationId);
-        entity.Property(x => x.Name);
         entity.Property(x => x.Severity);
 
         entity.HasMany(x => x.Requirements)

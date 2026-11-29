@@ -18,6 +18,7 @@ import {
   type RpcTagSelection,
   type RpcTagType,
 } from "../lib/application-data";
+import { compareChecksBySeverity } from "../lib/check-validation";
 import { useEnvironment } from "../lib/environment-context";
 import { readErrorMessage } from "../lib/error-groups";
 import {
@@ -128,7 +129,7 @@ export default function ApplicationTagsPage() {
       .filter((check) =>
         check.requirements.some((requirement) => requirement.tagId === tagId),
       )
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(compareChecksBySeverity);
 
   const rulesHref = () => {
     const environmentId = environment.selectedEnvironmentId();
@@ -377,9 +378,20 @@ export default function ApplicationTagsPage() {
                               </span>
                               <For each={checksUsingTag(tag.id)}>
                                 {(check) => (
-                                  <span class="inline-flex items-center gap-1 border border-b-border bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/80">
+                                  <span
+                                    class={`inline-flex items-center gap-1 border px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider ${
+                                      check.severity === "Red"
+                                        ? "border-red-500/30 bg-red-500/10 text-red-400"
+                                        : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                                    }`}
+                                    title={`${check.severity} check`}
+                                  >
                                     <CheckIcon class="size-3" />
-                                    {check.name}
+                                    ≥
+                                    {check.requirements.find(
+                                      (requirement) => requirement.tagId === tag.id,
+                                    )?.minCount}
+                                    × per chain
                                   </span>
                                 )}
                               </For>

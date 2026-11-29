@@ -60,7 +60,6 @@ export type ApplicationRpcCheckRequirement = {
 
 export type ApplicationRpcCheck = {
   id: string;
-  name: string;
   severity: RpcCheckSeverity;
   requirements: ApplicationRpcCheckRequirement[];
 };

@@ -13,7 +13,7 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261129131400_ReplaceRpcRulesWithTagsAndChecks";
+        public override string LastMigrationId => "20261129150000_RemoveRpcCheckName";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -122,10 +122,6 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
 
                     b.Property<Guid>("ApplicationId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text");
 
                     b.Property<int>("Severity")
                         .HasColumnType("integer");

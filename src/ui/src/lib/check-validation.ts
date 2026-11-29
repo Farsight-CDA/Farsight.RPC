@@ -56,10 +56,15 @@ export function evaluateChainChecks(
   }
 
   return failures.sort(
-    (a, b) =>
-      severityRank(b.check.severity) - severityRank(a.check.severity) ||
-      a.check.name.localeCompare(b.check.name),
+    (a, b) => severityRank(b.check.severity) - severityRank(a.check.severity),
   );
+}
+
+export function compareChecksBySeverity(
+  a: ApplicationRpcCheck,
+  b: ApplicationRpcCheck,
+): number {
+  return severityRank(b.severity) - severityRank(a.severity);
 }
 
 export function highestCheckFailureSeverity(

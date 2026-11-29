@@ -22,17 +22,14 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
 
-        string[] usingChecks = await dbContext.RpcChecks
-            .Where(check =>
+        int usingCheckCount = await dbContext.RpcChecks
+            .CountAsync(check =>
                 check.ApplicationId == req.ApplicationId &&
-                check.Requirements!.Any(requirement => requirement.TagId == req.TagId))
-            .OrderBy(check => check.Name)
-            .Select(check => check.Name)
-            .ToArrayAsync(ct);
+                check.Requirements!.Any(requirement => requirement.TagId == req.TagId), ct);
 
-        if(usingChecks.Length > 0)
+        if(usingCheckCount > 0)
         {
-            ThrowError($"Tag is used by checks: {String.Join(", ", usingChecks)}.", 409);
+            ThrowError($"Tag is used by {usingCheckCount} check{(usingCheckCount == 1 ? "" : "s")}.", 409);
         }
 
         int deletedRows = await dbContext.RpcTags

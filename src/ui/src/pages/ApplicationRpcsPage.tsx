@@ -1476,10 +1476,7 @@ export default function ApplicationRpcsPage() {
                                       <CheckSeverityBadge
                                         severity={failure.check.severity}
                                       />
-                                      <span class="text-xs font-bold uppercase tracking-wider text-b-ink/80">
-                                        {failure.check.name}
-                                      </span>
-                                      <span class="text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/45">
+                                      <span class="text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
                                         {failure.unmetRequirements
                                           .map((requirement) =>
                                             describeUnmetRequirement(

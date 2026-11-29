@@ -55,6 +55,7 @@ export type ApplicationRpc = {
 };
 
 export type PublicRpc = {
+  environmentId: string;
   chain: string;
   address: string;
 };
@@ -371,7 +372,7 @@ export function ApplicationDataProvider(props: ParentProps) {
               }
               const data = (await response.json()) as {
                 rpcs: ApplicationRpc[];
-                publicRpcs: PublicRpc[];
+                publicRpcs: Omit<PublicRpc, "environmentId">[];
               };
               return {
                 environmentId: environment.id,
@@ -380,7 +381,10 @@ export function ApplicationDataProvider(props: ParentProps) {
                   environmentId: environment.id,
                   applicationId: id,
                 })),
-                publicRpcs: data.publicRpcs,
+                publicRpcs: data.publicRpcs.map((rpc) => ({
+                  ...rpc,
+                  environmentId: environment.id,
+                })),
               };
             }),
           ),

@@ -394,8 +394,11 @@ export default function ApplicationRpcsPage() {
 
   const activePublicRpcs = createMemo(() => {
     const chain = activeChain();
-    if (!chain) return [];
-    return publicRpcs().filter((rpc) => rpc.chain === chain);
+    const env = environment.selectedEnvironmentId();
+    if (!chain || !env) return [];
+    return publicRpcs().filter(
+      (rpc) => rpc.environmentId === env && rpc.chain === chain,
+    );
   });
 
   const [expandedPublicRpcGroups, setExpandedPublicRpcGroups] = createSignal<

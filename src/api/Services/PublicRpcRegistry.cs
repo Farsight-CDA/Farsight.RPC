@@ -1,11 +1,12 @@
 using EtherSharp.Client;
-using EtherSharp.RPC.Modules.Eth;
 using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Common;
 using Farsight.Rpc.Api.Common;
 using Farsight.Rpc.Api.Configuration;
+using Farsight.Rpc.Api.Services.CapabilityChecks;
 using Farsight.Rpc.Api.Services.Chainlist;
+using Farsight.Rpc.Types;
 using System.Collections.Immutable;
 using System.Diagnostics.Metrics;
 
@@ -150,23 +151,24 @@ public partial class PublicRpcRegistry : Singleton
                 return false;
             }
 
-            var rpcModule = client.AsInternal().Provider.GetRequiredService<IEthRpcModule>();
-            (bool supported, var error) = await RpcCapabilityProbe.ProbeSendRawTransactionAsync(
-                chainId,
-                rpcModule,
+            var results = await RpcCapabilityProbe.RunChecksAsync(
+                client,
+                [RpcCapabilityCheck.SendRawTransaction],
                 cancellationToken
             );
 
-            if(!supported)
+            if(results[RpcCapability.SendRawTransaction] is CapabilityProbeResult.Unsupported unsupported)
             {
                 _logger.LogDebug(
                     "Chain({chainId}): Dropping RPC {rpc}: {error}",
                     chainId,
                     address,
-                    error?.Error);
+                    unsupported.Error
+                );
+                return false;
             }
 
-            return supported;
+            return true;
         }
         catch(Exception ex)
         {

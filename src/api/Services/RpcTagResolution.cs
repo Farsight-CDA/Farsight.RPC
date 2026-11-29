@@ -12,7 +12,8 @@ public static class RpcTagResolution
             => tags
                 .Include(static tag => tag.RuleAssignments!)
                     .ThenInclude(static ruleAssignment => ruleAssignment.Rule)
-                .Include(static tag => ((RpcTag.Manual) tag).RpcAssignments);
+                .Include(static tag => ((RpcTag.Manual) tag).RpcAssignments)
+                .AsSplitQuery();
     }
 
     public static ILookup<Guid, RpcTag> ResolveTagsByRpcId(ImmutableArray<RpcTag> tags, ImmutableArray<RpcEndpoint> environmentRpcs)

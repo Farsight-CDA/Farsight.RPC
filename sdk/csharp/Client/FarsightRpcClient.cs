@@ -126,7 +126,5 @@ public sealed class FarsightRpcClient : IFarsightRpcClient
         => _httpClientFactory?.CreateClient(DependencyInjection.HTTP_CLIENT_NAME) ?? _httpClient!;
 
     internal static void ConfigureClient(HttpClient client, FarsightRpcOptions options)
-    {
-        client.BaseAddress = options.ApiUrl;
-    }
+        => client.BaseAddress = options.ApiUrl;
 }

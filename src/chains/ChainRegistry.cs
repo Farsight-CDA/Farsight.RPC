@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -15,7 +16,7 @@ public static class ChainRegistry
     /// <summary>
     /// Returns metadata for all chains embedded in the assembly.
     /// </summary>
-    public static ImmutableArray<ChainMetadata> Chains { get; } = ImmutableCollectionsMarshal.AsImmutableArray(GetAllChains());
+    public static ImmutableArray<ChainMetadata> Chains { get; } = GetAllChains();
 
     /// <summary>
     /// Checks if the given chain name matches a registered chain in the registry.
@@ -23,26 +24,45 @@ public static class ChainRegistry
     /// <param name="chainName"></param>
     /// <returns></returns>
     public static bool IsRegisteredChain(string chainName)
-        => Chains.Any(x => x.Name.Equals(chainName, StringComparison.OrdinalIgnoreCase));
+        => TryGetChain(chainName, out _);
 
-    private static ChainMetadata[] GetAllChains()
+    /// <summary>
+    /// Tries to get metadata for the given chain name using a case-insensitive comparison.
+    /// </summary>
+    public static bool TryGetChain(string? chainName, [NotNullWhen(true)] out ChainMetadata? chain)
     {
-        string? @namespace = typeof(ChainRegistry).Namespace ?? throw new InvalidOperationException("Missing ChainRegistry Namespace");
-        string[] resourceNames = [.. _assembly.GetManifestResourceNames().Where(name => name.StartsWith(@namespace) && name.EndsWith(".json"))];
-
-        var chains = new ChainMetadata[resourceNames.Length];
-
-        for(int i = 0; i < resourceNames.Length; i++)
+        foreach(var candidate in Chains)
         {
-            string ressourceName = resourceNames[i];
-
-            using var stream = _assembly.GetManifestResourceStream(ressourceName)
-                ?? throw new InvalidOperationException($"Embedded chain resource '{ressourceName}' was not found.");
-
-            chains[i] = JsonSerializer.Deserialize(stream, ChainsJsonContext.Default.ChainMetadata)
-                ?? throw new InvalidOperationException($"Resource '{ressourceName}' could not be deserialized.");
+            if(candidate.Name.Equals(chainName, StringComparison.OrdinalIgnoreCase))
+            {
+                chain = candidate;
+                return true;
+            }
         }
 
-        return chains;
+        chain = null;
+        return false;
+    }
+
+    private static ImmutableArray<ChainMetadata> GetAllChains()
+    {
+        string resourceNamespace = typeof(ChainRegistry).Namespace
+            ?? throw new InvalidOperationException("Missing ChainRegistry Namespace");
+        string[] resourceNames = [.. _assembly
+            .GetManifestResourceNames()
+            .Where(name => name.StartsWith(resourceNamespace, StringComparison.Ordinal) && name.EndsWith(".json", StringComparison.Ordinal))
+        ];
+        var chains = new ChainMetadata[resourceNames.Length];
+        for(int i = 0; i < resourceNames.Length; i++)
+        {
+            string resourceName = resourceNames[i];
+            using var stream = _assembly.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Embedded chain resource '{resourceName}' was not found.");
+
+            chains[i] = JsonSerializer.Deserialize(stream, ChainsJsonContext.Default.ChainMetadata)
+                ?? throw new InvalidOperationException($"Resource '{resourceName}' could not be deserialized.");
+        }
+
+        return ImmutableCollectionsMarshal.AsImmutableArray(chains);
     }
 }

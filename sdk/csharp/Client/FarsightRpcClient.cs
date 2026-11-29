@@ -54,6 +54,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient
                         Capabilities = rpc.Capabilities,
                         EthGetLogsLimit = rpc.EthGetLogsLimit,
                         Order = rpc.Order,
+                        Tags = rpc.Tags,
                     }).ToImmutableArray()
                 );
                 var publicRpcs = result.PublicRpcs.ToDictionary(

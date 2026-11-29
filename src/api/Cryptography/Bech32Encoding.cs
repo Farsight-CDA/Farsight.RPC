@@ -3,7 +3,7 @@ using System.Text;
 namespace Farsight.Rpc.Api.Cryptography;
 
 // Adapted from Cosm.Net's Bech32 encoder.
-internal static class Bech32Encoding
+public static class Bech32Encoding
 {
     private const int CHECKSUM_LENGTH = 6;
     private const string CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";

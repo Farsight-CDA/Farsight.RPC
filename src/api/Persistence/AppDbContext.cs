@@ -1,6 +1,7 @@
 using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Immutable;
 
 namespace Farsight.Rpc.Api.Persistence;
 
@@ -24,6 +25,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<RpcEndpoint> Rpcs => Set<RpcEndpoint>();
     public DbSet<RpcRule> RpcRules => Set<RpcRule>();
+    public DbSet<RpcTag> RpcTags => Set<RpcTag>();
+    public DbSet<RpcRuleAssignment> RpcRuleAssignments => Set<RpcRuleAssignment>();
+    public DbSet<RpcTagAssignment> RpcTagAssignments => Set<RpcTagAssignment>();
+    public DbSet<RpcCheck> RpcChecks => Set<RpcCheck>();
+    public DbSet<RpcCheckRequirement> RpcCheckRequirements => Set<RpcCheckRequirement>();
+
+    public async Task<bool> AllTagsExistAsync(Guid applicationId, ImmutableArray<Guid> tagIds, CancellationToken ct)
+    {
+        int existingTagCount = await RpcTags
+            .CountAsync(tag => tag.ApplicationId == applicationId && tagIds.Contains(tag.Id), ct);
+
+        return existingTagCount == tagIds.Length;
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

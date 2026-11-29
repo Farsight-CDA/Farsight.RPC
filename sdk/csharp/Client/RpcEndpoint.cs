@@ -13,4 +13,8 @@ public sealed record RpcEndpoint
     public required RpcCapability[] Capabilities { get; init; }
     public required ulong? EthGetLogsLimit { get; init; }
     public required int Order { get; init; }
+    public required string[] Tags { get; init; }
+
+    public bool HasTag(string tag)
+        => Tags.Contains(tag, StringComparer.OrdinalIgnoreCase);
 }

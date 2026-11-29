@@ -12,7 +12,9 @@ public static class FarsightRpcJson
         options.PropertyNameCaseInsensitive = true;
         options.Converters.Add(new JsonStringEnumConverter<RpcCapability>());
         options.Converters.Add(new JsonStringEnumConverter<RpcErrorAction>());
-        options.Converters.Add(new JsonStringEnumConverter<RpcRuleSeverity>());
+        options.Converters.Add(new JsonStringEnumConverter<RpcCheckSeverity>());
+        options.Converters.Add(new JsonStringEnumConverter<RpcTagType>());
+        options.Converters.Add(new JsonStringEnumConverter<RpcTagSelection>());
         options.Converters.Add(HexStringByteArrayConverter.Instance);
         return options;
     }

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class UserSecurityKeyEFConfiguration : IEntityTypeConfiguration<UserSecurityKey>
+public sealed class UserSecurityKeyEFConfiguration : IEntityTypeConfiguration<UserSecurityKey>
 {
     public void Configure(EntityTypeBuilder<UserSecurityKey> entity)
     {

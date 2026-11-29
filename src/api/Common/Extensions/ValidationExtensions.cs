@@ -4,8 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Farsight.Rpc.Api.Common.Extensions;
 
-internal static partial class ValidationExtensions
+public static partial class ValidationExtensions
 {
+    public const int MAX_DESCRIPTION_LENGTH = 500;
+
     extension<T>(IRuleBuilder<T, string> ruleBuilder)
     {
         public IRuleBuilderOptions<T, string> ApplyChainValidation()
@@ -16,6 +18,14 @@ internal static partial class ValidationExtensions
 
     extension<T>(IRuleBuilderInitial<T, string?> ruleBuilder)
     {
+        public IRuleBuilderOptions<T, string?> ApplyDescriptionValidation()
+            => ruleBuilder
+                .Cascade(CascadeMode.Stop)
+                .NotNull()
+                .WithMessage("Description is required.")
+                .MaximumLength(MAX_DESCRIPTION_LENGTH)
+                .WithMessage($"Description must not exceed {MAX_DESCRIPTION_LENGTH} characters.");
+
         public IRuleBuilderOptions<T, string?> ApplyNameValidation()
             => ruleBuilder
                 .Cascade(CascadeMode.Stop)
@@ -33,6 +43,17 @@ internal static partial class ValidationExtensions
                 .WithMessage("Color is required.")
                 .Must(static color => color is not null && ColorRegex().IsMatch(color))
                 .WithMessage("Color must be a valid hex color code (e.g. #FF5722).");
+    }
+
+    extension<T, TItem>(IRuleBuilderInitial<T, TItem[]?> ruleBuilder)
+    {
+        public IRuleBuilderOptions<T, TItem[]?> ApplyDistinctSetValidation(string propertyName)
+            => ruleBuilder
+                .Cascade(CascadeMode.Stop)
+                .NotNull()
+                .WithMessage($"{propertyName} is required.")
+                .Must(static values => values!.Distinct().Count() == values!.Length)
+                .WithMessage($"{propertyName} must not contain duplicates.");
     }
 
     [GeneratedRegex("^[A-Za-z0-9_. #-]+$", RegexOptions.CultureInvariant)]

@@ -1,3 +1,4 @@
+using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
@@ -16,7 +17,13 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
     );
 
     public sealed record PublicRpc(string Chain, Uri Address);
-    public new sealed record Response(RpcEndpoint[] Rpcs, PublicRpc[] PublicRpcs);
+
+    public new sealed record Response(
+        RpcEndpoint[] Rpcs,
+        PublicRpc[] PublicRpcs,
+        Dictionary<Guid, Guid[]> TagIdsByRpcId,
+        Dictionary<Guid, Guid[]> InvalidTagIdsByRpcId
+    );
 
     public sealed class Validator : Validator<Request>
     {
@@ -54,6 +61,16 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .ThenBy(rpc => rpc.Id)
             .ToArrayAsync(ct);
 
+        var tags = (await dbContext.RpcTags
+            .AsNoTracking()
+            .IncludeResolutionData()
+            .Where(tag => tag.ApplicationId == req.ApplicationId)
+            .ToArrayAsync(ct))
+            .AsImmutable();
+
+        var tagsByRpcId = RpcTagResolution.ResolveTagsByRpcId(tags, rpcs.AsImmutable());
+        var invalidTagsByRpcId = RpcTagResolution.ResolveInvalidManualTagsByRpcId(tags, rpcs.AsImmutable());
+
         var publicRpcSettings = await dbContext.ApplicationEnvironments
             .AsNoTracking()
             .Where(environment => environment.ApplicationId == req.ApplicationId && environment.Id == req.EnvironmentId)
@@ -66,6 +83,13 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 .ToArray()
             : [];
 
-        await Send.OkAsync(new Response(rpcs, publicRpcs), ct);
+        var tagIdsByRpcId = tagsByRpcId.ToDictionary(
+            static rpcTags => rpcTags.Key,
+            static rpcTags => rpcTags.Select(static tag => tag.Id).Order().ToArray());
+        var invalidTagIdsByRpcId = invalidTagsByRpcId.ToDictionary(
+            static rpcTags => rpcTags.Key,
+            static rpcTags => rpcTags.Select(static tag => tag.Id).Order().ToArray());
+
+        await Send.OkAsync(new Response(rpcs, publicRpcs, tagIdsByRpcId, invalidTagIdsByRpcId), ct);
     }
 }

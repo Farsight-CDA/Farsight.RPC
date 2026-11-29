@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class RpcErrorGroupEFConfiguration : IEntityTypeConfiguration<RpcErrorGroup>
+public sealed class RpcErrorGroupEFConfiguration : IEntityTypeConfiguration<RpcErrorGroup>
 {
     private static readonly ValueComparer<string[]> _errorsComparer = new(
         (left, right) => left != null && right != null && left.SequenceEqual(right),

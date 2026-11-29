@@ -3,7 +3,7 @@ using System.Numerics;
 
 namespace Farsight.Rpc.Api.Cryptography;
 
-internal static class Ripemd160
+public static class Ripemd160
 {
     public const int HASH_LENGTH = 20;
     public const int INPUT_LENGTH = 32;

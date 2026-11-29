@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class ApplicationEnvironmentEFConfiguration : IEntityTypeConfiguration<ApplicationEnvironment>
+public sealed class ApplicationEnvironmentEFConfiguration : IEntityTypeConfiguration<ApplicationEnvironment>
 {
     private static readonly ValueComparer<string[]> _chainsComparer = new(
         (left, right) => left != null && right != null && left.SequenceEqual(right),
@@ -39,10 +39,6 @@ internal sealed class ApplicationEnvironmentEFConfiguration : IEntityTypeConfigu
             .HasForeignKey(x => x.EnvironmentId);
 
         entity.HasMany(x => x.Rpcs)
-            .WithOne(x => x.Environment)
-            .HasForeignKey(x => x.EnvironmentId);
-
-        entity.HasMany(x => x.RpcRules)
             .WithOne(x => x.Environment)
             .HasForeignKey(x => x.EnvironmentId);
 

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations.Rpc;
 
-internal sealed class RpcEFConfiguration : IEntityTypeConfiguration<RpcEndpoint>
+public sealed class RpcEFConfiguration : IEntityTypeConfiguration<RpcEndpoint>
 {
     private static readonly ValueComparer<RpcCapability[]> _capabilitiesComparer = new(
         (left, right) => left != null && right != null && left.SequenceEqual(right),

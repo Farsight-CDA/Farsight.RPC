@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class ConsumerApiKeyEFConfiguration : IEntityTypeConfiguration<ConsumerApiKey>
+public sealed class ConsumerApiKeyEFConfiguration : IEntityTypeConfiguration<ConsumerApiKey>
 {
     public void Configure(EntityTypeBuilder<ConsumerApiKey> entity)
     {

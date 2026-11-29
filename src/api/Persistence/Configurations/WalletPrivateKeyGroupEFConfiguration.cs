@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class WalletPrivateKeyGroupEFConfiguration : IEntityTypeConfiguration<WalletPrivateKeyGroup>
+public sealed class WalletPrivateKeyGroupEFConfiguration : IEntityTypeConfiguration<WalletPrivateKeyGroup>
 {
     public void Configure(EntityTypeBuilder<WalletPrivateKeyGroup> entity)
     {

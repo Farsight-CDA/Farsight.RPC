@@ -12,6 +12,6 @@ public sealed class WalletEncryptionConfiguration
     [RegularExpression("[0-9a-fA-F]{64}", ErrorMessage = "WalletEncryption:Key must be a 64-character hexadecimal string.")]
     public required string Key { get; init; }
 
-    internal byte[] DecodeKey()
+    public byte[] DecodeKey()
         => Convert.FromHexString(Key);
 }

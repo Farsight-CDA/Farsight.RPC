@@ -1,6 +1,6 @@
 namespace Farsight.Rpc.Api.Cryptography;
 
-internal static class Base58Encoding
+public static class Base58Encoding
 {
     private const string ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     private const int MAX_INPUT_LENGTH = 32;

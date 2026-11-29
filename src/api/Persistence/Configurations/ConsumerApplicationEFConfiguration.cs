@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class ConsumerApplicationEFConfiguration : IEntityTypeConfiguration<ConsumerApplication>
+public sealed class ConsumerApplicationEFConfiguration : IEntityTypeConfiguration<ConsumerApplication>
 {
     public void Configure(EntityTypeBuilder<ConsumerApplication> entity)
     {
@@ -33,6 +33,14 @@ internal sealed class ConsumerApplicationEFConfiguration : IEntityTypeConfigurat
             .HasForeignKey(x => x.ApplicationId);
 
         entity.HasMany(x => x.RpcRules)
+            .WithOne(x => x.Application)
+            .HasForeignKey(x => x.ApplicationId);
+
+        entity.HasMany(x => x.RpcTags)
+            .WithOne(x => x.Application)
+            .HasForeignKey(x => x.ApplicationId);
+
+        entity.HasMany(x => x.RpcChecks)
             .WithOne(x => x.Application)
             .HasForeignKey(x => x.ApplicationId);
 

@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 
 namespace Farsight.Rpc.Api.Cryptography;
 
-internal static class WalletAddressFormatter
+public static class WalletAddressFormatter
 {
     private const string COSMOS_PREFIX = "cosmos";
 

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations;
 
-internal sealed class SecurityKeyChallengeEFConfiguration : IEntityTypeConfiguration<SecurityKeyChallenge>
+public sealed class SecurityKeyChallengeEFConfiguration : IEntityTypeConfiguration<SecurityKeyChallenge>
 {
     public void Configure(EntityTypeBuilder<SecurityKeyChallenge> entity)
     {
@@ -23,7 +23,7 @@ internal sealed class SecurityKeyChallengeEFConfiguration : IEntityTypeConfigura
     }
 }
 
-internal sealed class LoginSecurityKeyChallengeEFConfiguration : IEntityTypeConfiguration<SecurityKeyChallenge.Login>
+public sealed class LoginSecurityKeyChallengeEFConfiguration : IEntityTypeConfiguration<SecurityKeyChallenge.Login>
 {
     public void Configure(EntityTypeBuilder<SecurityKeyChallenge.Login> entity)
         => entity.Property(x => x.Options)
@@ -32,7 +32,7 @@ internal sealed class LoginSecurityKeyChallengeEFConfiguration : IEntityTypeConf
             .HasColumnType("jsonb");
 }
 
-internal sealed class RegistrationSecurityKeyChallengeEFConfiguration : IEntityTypeConfiguration<SecurityKeyChallenge.Registration>
+public sealed class RegistrationSecurityKeyChallengeEFConfiguration : IEntityTypeConfiguration<SecurityKeyChallenge.Registration>
 {
     public void Configure(EntityTypeBuilder<SecurityKeyChallenge.Registration> entity)
     {

@@ -1,5 +1,6 @@
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
+using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Types;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
@@ -24,12 +25,30 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
 
     public sealed record RuleSummary(
         Guid Id,
-        Guid EnvironmentId,
         string Name,
-        string[] Chains,
         RpcCapability[] AllOf,
-        RpcCapability[] AnyOf,
-        RpcRuleSeverity Severity
+        RpcCapability[] AnyOf
+    );
+
+    public sealed record TagSummary(
+        Guid Id,
+        string Name,
+        string Description,
+        RpcTagType Type,
+        RpcTagSelection? Selection,
+        Guid[] RuleIds
+    );
+
+    public sealed record CheckRequirementSummary(
+        Guid TagId,
+        int MinCount
+    );
+
+    public sealed record CheckSummary(
+        Guid Id,
+        string Name,
+        RpcCheckSeverity Severity,
+        CheckRequirementSummary[] Requirements
     );
 
     public sealed record Request(
@@ -42,7 +61,9 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         EnvironmentSummary[] Environments,
         ApiKeySummary[] ApiKeys,
         string Color,
-        RuleSummary[] Rules
+        RuleSummary[] Rules,
+        TagSummary[] Tags,
+        CheckSummary[] Checks
     );
 
     public override void Configure()
@@ -82,10 +103,44 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         var rules = await dbContext.RpcRules
             .AsNoTracking()
             .Where(rule => rule.ApplicationId == req.ApplicationId)
-            .OrderBy(rule => rule.Environment!.Name)
+            .OrderBy(rule => rule.Name)
             .ThenBy(rule => rule.Id)
-            .Select(rule => new RuleSummary(rule.Id, rule.EnvironmentId, rule.Name, rule.Chains, rule.AllOf, rule.AnyOf, rule.Severity))
+            .Select(rule => new RuleSummary(rule.Id, rule.Name, rule.AllOf, rule.AnyOf))
             .ToArrayAsync(ct);
+
+        var tags = (await dbContext.RpcTags
+            .AsNoTracking()
+            .Include(tag => tag.RuleAssignments)
+            .Where(tag => tag.ApplicationId == req.ApplicationId)
+            .OrderBy(tag => tag.Name)
+            .ThenBy(tag => tag.Id)
+            .ToArrayAsync(ct))
+            .Select(tag => new TagSummary(
+                tag.Id,
+                tag.Name,
+                tag.Description,
+                tag.Type,
+                (tag as RpcTag.Automatic)?.Selection,
+                [.. tag.RuleAssignments!.Select(ruleAssignment => ruleAssignment.RuleId).Order()]
+            ))
+            .ToArray();
+
+        var checks = (await dbContext.RpcChecks
+            .AsNoTracking()
+            .Include(check => check.Requirements)
+            .Where(check => check.ApplicationId == req.ApplicationId)
+            .OrderBy(check => check.Name)
+            .ThenBy(check => check.Id)
+            .ToArrayAsync(ct))
+            .Select(check => new CheckSummary(
+                check.Id,
+                check.Name,
+                check.Severity,
+                [.. check.Requirements!
+                    .OrderBy(requirement => requirement.TagId)
+                    .Select(requirement => new CheckRequirementSummary(requirement.TagId, requirement.MinCount))]
+            ))
+            .ToArray();
 
         await Send.OkAsync(new Response(
             application.Id,
@@ -93,7 +148,9 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             environments,
             apiKeys,
             application.Color,
-            rules
+            rules,
+            tags,
+            checks
         ), ct);
     }
 }

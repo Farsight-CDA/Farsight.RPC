@@ -1,6 +1,6 @@
 namespace Farsight.Rpc.Types;
 
-public enum RpcRuleSeverity
+public enum RpcCheckSeverity
 {
     Yellow,
     Red

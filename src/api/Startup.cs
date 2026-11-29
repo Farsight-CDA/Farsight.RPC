@@ -89,34 +89,11 @@ public partial class Startup : FarsightStartup
             }
         }
 
-        var rules = await dbContext.RpcRules
-            .Where(rule => rule.Chains.Length > 0)
-            .ToArrayAsync(cancellationToken);
-
-        foreach(var rule in rules)
-        {
-            string[] chains = [.. rule.Chains.Where(ChainRegistry.IsRegisteredChain)];
-
-            if(chains.Length == rule.Chains.Length)
-            {
-                continue;
-            }
-
-            if(chains.Length == 0)
-            {
-                dbContext.RpcRules.Remove(rule);
-            }
-            else
-            {
-                rule.Chains = chains;
-            }
-        }
-
         int updatedConfigurations = await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         _logger.LogInformation(
-            "Deprecated chain cleanup deleted {DeletedRpcCount} RPC endpoints and updated or deleted {ConfigurationCount} environment and rule entries",
+            "Deprecated chain cleanup deleted {DeletedRpcCount} RPC endpoints and updated {ConfigurationCount} environment entries",
             deletedRpcs,
             updatedConfigurations);
     }

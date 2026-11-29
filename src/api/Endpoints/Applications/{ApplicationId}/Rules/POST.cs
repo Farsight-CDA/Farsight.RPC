@@ -13,12 +13,9 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 {
     public sealed record Request(
         [property: RouteParam] Guid ApplicationId,
-        [property: RouteParam] Guid EnvironmentId,
         string Name,
-        string[] Chains,
         RpcCapability[] AllOf,
-        RpcCapability[] AnyOf,
-        RpcRuleSeverity Severity
+        RpcCapability[] AnyOf
     );
 
     public sealed class Validator : Validator<Request>
@@ -26,15 +23,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         public Validator()
         {
             RuleFor(x => x.Name).ApplyNameValidation();
-
-            RuleFor(x => x.Chains)
-                .NotNull()
-                .WithMessage("Chains is required.")
-                .Must(static chains => chains is null || chains.Distinct(StringComparer.OrdinalIgnoreCase).Count() == chains.Length)
-                .WithMessage("Chains must not contain duplicates.");
-
-            RuleForEach(x => x.Chains!)
-                .ApplyChainValidation();
 
             RuleFor(x => x.AllOf)
                 .NotNull()
@@ -56,10 +44,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                 .IsInEnum()
                 .WithMessage("AnyOf capability is invalid.");
 
-            RuleFor(x => x.Severity)
-                .IsInEnum()
-                .WithMessage("Severity is invalid.");
-
             RuleFor(x => x)
                 .Must(static request => request.AllOf is null || request.AnyOf is null || request.AllOf.Length > 0 || request.AnyOf.Length > 0)
                 .WithMessage("At least one AllOf or AnyOf capability is required.")
@@ -70,7 +54,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 
     public override void Configure()
     {
-        Post("/api/Applications/{ApplicationId}/Environments/{EnvironmentId}/Rules");
+        Post("/api/Applications/{ApplicationId}/Rules");
         Roles(AuthRoles.ADMIN);
     }
 
@@ -81,22 +65,13 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("Application not found.", 404);
         }
 
-        if(!await dbContext.ApplicationEnvironments.AnyAsync(environment =>
-            environment.ApplicationId == req.ApplicationId && environment.Id == req.EnvironmentId, ct))
-        {
-            ThrowError("Environment not found.", 404);
-        }
-
         dbContext.RpcRules.Add(new RpcRule
         {
             Id = Guid.NewGuid(),
             ApplicationId = req.ApplicationId,
-            EnvironmentId = req.EnvironmentId,
             Name = req.Name,
-            Chains = [.. req.Chains.Order(StringComparer.Ordinal)],
             AllOf = [.. req.AllOf.Order()],
             AnyOf = [.. req.AnyOf.Order()],
-            Severity = req.Severity,
         });
 
         await dbContext.SaveChangesAsync(ct);

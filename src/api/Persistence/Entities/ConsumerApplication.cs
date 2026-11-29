@@ -20,4 +20,10 @@ public sealed record ConsumerApplication
 
     //Navigation Property
     public List<RpcRule>? RpcRules { get; private set; }
+
+    //Navigation Property
+    public List<RpcTag>? RpcTags { get; private set; }
+
+    //Navigation Property
+    public List<RpcCheck>? RpcChecks { get; private set; }
 }

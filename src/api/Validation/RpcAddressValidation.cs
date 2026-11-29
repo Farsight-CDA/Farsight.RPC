@@ -2,7 +2,7 @@ using FluentValidation;
 
 namespace Farsight.Rpc.Api.Validation;
 
-internal static class RpcAddressValidation
+public static class RpcAddressValidation
 {
     public const string REQUIRED_MESSAGE = "Address is required.";
     public const string ABSOLUTE_MESSAGE = "Address must be a valid absolute URI.";

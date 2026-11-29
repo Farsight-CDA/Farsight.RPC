@@ -12,13 +12,10 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 {
     public sealed record Request(
         [property: RouteParam] Guid ApplicationId,
-        [property: RouteParam] Guid EnvironmentId,
         [property: RouteParam] Guid RuleId,
         string? Name,
-        string[]? Chains,
         RpcCapability[]? AllOf,
-        RpcCapability[]? AnyOf,
-        RpcRuleSeverity? Severity
+        RpcCapability[]? AnyOf
     );
 
     public sealed class Validator : Validator<Request>
@@ -29,18 +26,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
                 x => x.Name is not null,
                 () => RuleFor(x => x.Name!).ApplyNameValidation()
             );
-
-            When(
-                x => x.Chains is not null,
-                () =>
-                {
-                    RuleFor(x => x.Chains!)
-                        .Must(static chains => chains.Distinct(StringComparer.OrdinalIgnoreCase).Count() == chains.Length)
-                        .WithMessage("Chains must not contain duplicates.");
-
-                    RuleForEach(x => x.Chains!)
-                        .ApplyChainValidation();
-                });
 
             When(
                 x => x.AllOf is not null,
@@ -67,18 +52,12 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
                         .IsInEnum()
                         .WithMessage("AnyOf capability is invalid.");
                 });
-
-            When(
-                x => x.Severity is not null,
-                () => RuleFor(x => x.Severity!.Value)
-                    .IsInEnum()
-                    .WithMessage("Severity is invalid."));
         }
     }
 
     public override void Configure()
     {
-        Put("/api/Applications/{ApplicationId}/Environments/{EnvironmentId}/Rules/{RuleId}");
+        Put("/api/Applications/{ApplicationId}/Rules/{RuleId}");
         Roles(AuthRoles.ADMIN);
     }
 
@@ -86,8 +65,8 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     {
         var rule = await dbContext.RpcRules.SingleOrDefaultAsync(rule =>
             rule.ApplicationId == req.ApplicationId &&
-            rule.EnvironmentId == req.EnvironmentId &&
-            rule.Id == req.RuleId, ct);
+            rule.Id == req.RuleId, ct
+        );
 
         if(rule is null)
         {
@@ -112,11 +91,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             rule.Name = req.Name;
         }
 
-        if(req.Chains is not null)
-        {
-            rule.Chains = [.. req.Chains.Order(StringComparer.Ordinal)];
-        }
-
         if(req.AllOf is not null)
         {
             rule.AllOf = [.. req.AllOf.Order()];
@@ -125,11 +99,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         if(req.AnyOf is not null)
         {
             rule.AnyOf = [.. req.AnyOf.Order()];
-        }
-
-        if(req.Severity is not null)
-        {
-            rule.Severity = req.Severity.Value;
         }
 
         await dbContext.SaveChangesAsync(ct);

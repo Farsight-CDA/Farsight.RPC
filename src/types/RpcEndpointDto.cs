@@ -11,4 +11,5 @@ public sealed record RpcEndpointDto
     public required RpcCapability[] Capabilities { get; init; }
     public ulong? EthGetLogsLimit { get; init; }
     public required int Order { get; init; }
+    public string[] Tags { get; init; } = [];
 }

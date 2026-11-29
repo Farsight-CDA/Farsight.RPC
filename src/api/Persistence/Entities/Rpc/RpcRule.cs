@@ -7,16 +7,14 @@ public sealed class RpcRule
 {
     public required Guid Id { get; init; }
     public required Guid ApplicationId { get; init; }
-    public required Guid EnvironmentId { get; init; }
     public required string Name { get; set; }
-    public required string[] Chains { get; set; }
     public required RpcCapability[] AllOf { get; set; }
     public required RpcCapability[] AnyOf { get; set; }
-    public required RpcRuleSeverity Severity { get; set; }
 
     //Navigation Property
     public ConsumerApplication? Application { get; private set; }
 
-    //Navigation Property
-    public ApplicationEnvironment? Environment { get; private set; }
+    public bool Matches(RpcEndpoint rpc)
+        => AllOf.All(rpc.Capabilities.Contains)
+            && (AnyOf.Length == 0 || AnyOf.Any(rpc.Capabilities.Contains));
 }

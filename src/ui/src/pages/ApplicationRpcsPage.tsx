@@ -684,6 +684,7 @@ export default function ApplicationRpcsPage() {
   };
 
   const handleCreateContinue = async () => {
+    if (createRpcTestStatus() === "testing") return;
     if (await runCreateRpcTest()) {
       setCreateStep(2);
     }
@@ -1653,6 +1654,8 @@ export default function ApplicationRpcsPage() {
                         id="rpc-address"
                         type="url"
                         required
+                        readOnly={createRpcTestStatus() === "testing"}
+                        aria-busy={createRpcTestStatus() === "testing"}
                         value={newRpcAddress()}
                         onInput={(e) => {
                           setNewRpcAddress(e.currentTarget.value);
@@ -1673,7 +1676,7 @@ export default function ApplicationRpcsPage() {
                             void handleCreateContinue();
                           }
                         }}
-                        class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+                        class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover read-only:cursor-wait read-only:text-b-ink/50 transition-all duration-200"
                         placeholder="https://rpc.example.com"
                         title={addressHint}
                         autocomplete="off"

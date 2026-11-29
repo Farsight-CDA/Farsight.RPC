@@ -1,6 +1,7 @@
 import { Accessor, createMemo, createSignal, For, Show } from "solid-js";
 import LoadingSpinner from "../components/LoadingSpinner";
 import Modal from "../components/Modal";
+import RpcTagChip from "../components/RpcTagChip";
 import {
   allRpcCapabilities,
   formatRpcCapability,
@@ -11,7 +12,6 @@ import RuleIcon from "../components/icons/RuleIcon";
 import EmptyStateIcon from "../components/icons/EmptyStateIcon";
 import PencilIcon from "../components/icons/PencilIcon";
 import PlusIcon from "../components/icons/PlusIcon";
-import TagIcon from "../components/icons/TagIcon";
 import TrashIcon from "../components/icons/TrashIcon";
 import WarningIcon from "../components/icons/WarningIcon";
 import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
@@ -372,12 +372,7 @@ export default function ApplicationRulesPage() {
                                 Used by:
                               </span>
                               <For each={tagsUsingRule(rule.id)}>
-                                {(tag) => (
-                                  <span class="inline-flex items-center gap-1 border border-b-ink/20 bg-b-ink/5 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/80">
-                                    <TagIcon class="size-3" />
-                                    {tag.name}
-                                  </span>
-                                )}
+                                {(tag) => <RpcTagChip tag={tag} />}
                               </For>
                             </div>
                           </Show>

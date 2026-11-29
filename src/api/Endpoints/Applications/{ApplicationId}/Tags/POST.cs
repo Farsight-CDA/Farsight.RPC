@@ -1,4 +1,3 @@
-using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
@@ -19,7 +18,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         string Description,
         RpcTagType Type,
         RpcTagSelection? Selection,
-        Guid[] RuleIds
+        TagConditionRequest[] Conditions
     );
 
     public sealed class Validator : Validator<Request>
@@ -48,7 +47,10 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                     .Null()
                     .WithMessage("Selection is only valid for automatic tags."));
 
-            RuleFor(x => x.RuleIds).ApplyDistinctSetValidation("RuleIds");
+            RuleFor(x => x.Conditions)
+                .NotNull()
+                .WithMessage("Conditions is required.")
+                .SetValidator(new TagConditionRequest.Validator());
         }
     }
 
@@ -65,18 +67,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("Application not found.", 404);
         }
 
-        var rules = (await dbContext.RpcRules
-            .Where(rule =>
-                rule.ApplicationId == req.ApplicationId &&
-                req.RuleIds.Contains(rule.Id))
-            .ToArrayAsync(ct))
-            .AsImmutable();
-
-        if(rules.Length != req.RuleIds.Length)
-        {
-            ThrowError("Rule not found.", 404);
-        }
-
         if(await dbContext.RpcTags.AnyAsync(tag => tag.ApplicationId == req.ApplicationId && tag.Name == req.Name, ct))
         {
             ThrowError("A tag with this name already exists.", 409);
@@ -88,22 +78,22 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             {
                 Id = Guid.NewGuid(),
                 ApplicationId = req.ApplicationId,
-                    Name = req.Name,
+                Name = req.Name,
                 Description = req.Description,
             },
             RpcTagType.Automatic => new RpcTag.Automatic
             {
                 Id = Guid.NewGuid(),
                 ApplicationId = req.ApplicationId,
-                    Name = req.Name,
+                Name = req.Name,
                 Description = req.Description,
                 Selection = req.Selection!.Value,
             },
             _ => throw new InvalidOperationException($"Unknown tag type '{req.Type}'."),
         };
 
+        tag.ReplaceConditions(req.Conditions.Select(static condition => (condition.Mode, condition.Capabilities)));
         dbContext.RpcTags.Add(tag);
-        dbContext.RpcRuleAssignments.AddRange(rules.Select(rule => RpcRuleAssignment.Create(tag, rule)));
 
         try
         {

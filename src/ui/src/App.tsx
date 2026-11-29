@@ -1,4 +1,11 @@
-import { Router, Route, Navigate, type RouteSectionProps } from "@solidjs/router";
+import {
+  Router,
+  Route,
+  Navigate,
+  useLocation,
+  useParams,
+  type RouteSectionProps,
+} from "@solidjs/router";
 import type { Component } from "solid-js";
 import { AuthProvider, type AuthState } from "./lib/auth";
 import RequireAuth from "./components/RequireAuth";
@@ -11,9 +18,7 @@ import ApplicationApiKeysPage from "./pages/ApplicationApiKeysPage";
 import ApplicationGeneralPage from "./pages/ApplicationGeneralPage";
 import ApplicationEnvironmentsPage from "./pages/ApplicationEnvironmentsPage";
 import ApplicationProvidersPage from "./pages/ApplicationProvidersPage";
-import ApplicationRulesPage from "./pages/ApplicationRulesPage";
-import ApplicationTagsPage from "./pages/ApplicationTagsPage";
-import ApplicationChecksPage from "./pages/ApplicationChecksPage";
+import ApplicationPolicyPage from "./pages/ApplicationPolicyPage";
 import {
   ReferenceDataProvider,
   type ReferenceDataSnapshot,
@@ -50,6 +55,13 @@ function ApplicationShell(props: RouteSectionProps) {
       </ApplicationDataProvider>
     </RequireAuth>
   );
+}
+
+// Rules, tags and checks moved into the policy tab.
+function RedirectToPolicy() {
+  const params = useParams();
+  const location = useLocation();
+  return <Navigate href={`/applications/${params.applicationId}/policy${location.search}`} />;
 }
 
 function ErrorGroupShell(props: RouteSectionProps) {
@@ -119,9 +131,8 @@ export default function App(props: AppProps) {
             />
             <Route path="/general" component={ApplicationGeneralPage} />
             <Route path="/providers" component={ApplicationProvidersPage} />
-            <Route path="/rules" component={ApplicationRulesPage} />
-            <Route path="/tags" component={ApplicationTagsPage} />
-            <Route path="/checks" component={ApplicationChecksPage} />
+            <Route path="/policy" component={ApplicationPolicyPage} />
+            <Route path={["/rules", "/tags", "/checks"]} component={RedirectToPolicy} />
           </Route>
           <Route path="*" component={() => <Navigate href="/" />} />
         </Router>

@@ -1,0 +1,224 @@
+import type {
+  ApplicationRpc,
+  ApplicationRpcCheck,
+  ApplicationRpcTag,
+  RpcCheckSeverity,
+  RpcTagCondition,
+} from "./application-data";
+import { formatRpcCapability } from "./rpc-capabilities";
+
+export function conditionMatches(
+  condition: RpcTagCondition,
+  capabilities: readonly string[],
+): boolean {
+  return condition.mode === "AllOf"
+    ? condition.capabilities.every((capability) => capabilities.includes(capability))
+    : condition.capabilities.some((capability) => capabilities.includes(capability));
+}
+
+export function conditionsMatch(
+  conditions: readonly RpcTagCondition[],
+  capabilities: readonly string[],
+): boolean {
+  return conditions.every((condition) => conditionMatches(condition, capabilities));
+}
+
+// Same wording as the server's assign error, e.g. "missing Archive; needs one of Debug API, Tracing API".
+export function describeUnmetConditions(
+  conditions: readonly RpcTagCondition[],
+  capabilities: readonly string[],
+): string | null {
+  const missing = [
+    ...new Set(
+      conditions
+        .filter((condition) => condition.mode === "AllOf")
+        .flatMap((condition) => condition.capabilities)
+        .filter((capability) => !capabilities.includes(capability)),
+    ),
+  ];
+  const parts = missing.length > 0
+    ? [`missing ${missing.map(formatRpcCapability).join(", ")}`]
+    : [];
+  for (const condition of conditions) {
+    if (condition.mode === "AnyOf" && !conditionMatches(condition, capabilities)) {
+      parts.push(
+        `needs one of ${condition.capabilities.map(formatRpcCapability).join(", ")}`,
+      );
+    }
+  }
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+export function isManuallyAssigned(rpc: ApplicationRpc, tagId: string): boolean {
+  return rpc.tagIds.includes(tagId) || rpc.invalidTagIds.includes(tagId);
+}
+
+// Mirrors the server's RpcTagResolution: manual tags apply to assigned RPCs passing the
+// conditions, automatic tags to every passing RPC or only the highest-priority one per chain.
+// Manual assignments are read from the RPC's current tag ids, so the result stays correct for
+// RPCs whose capabilities were changed locally.
+export function resolveTags(
+  rpcs: readonly ApplicationRpc[],
+  tags: readonly ApplicationRpcTag[],
+): ApplicationRpc[] {
+  const tagIds = new Map(rpcs.map((rpc) => [rpc.id, [] as string[]]));
+  const invalidTagIds = new Map(rpcs.map((rpc) => [rpc.id, [] as string[]]));
+
+  for (const tag of tags) {
+    const matches = (rpc: ApplicationRpc) =>
+      conditionsMatch(tag.conditions, rpc.capabilities);
+
+    if (tag.type === "Manual") {
+      for (const rpc of rpcs) {
+        if (!isManuallyAssigned(rpc, tag.id)) continue;
+        (matches(rpc) ? tagIds : invalidTagIds).get(rpc.id)!.push(tag.id);
+      }
+      continue;
+    }
+
+    if (tag.selection !== "First") {
+      for (const rpc of rpcs.filter(matches)) tagIds.get(rpc.id)!.push(tag.id);
+      continue;
+    }
+
+    const firstByChain = new Map<string, ApplicationRpc>();
+    for (const rpc of rpcs.filter(matches)) {
+      const key = `${rpc.environmentId}:${rpc.chain}`;
+      const current = firstByChain.get(key);
+      if (!current || rpc.order < current.order) firstByChain.set(key, rpc);
+    }
+    for (const rpc of firstByChain.values()) tagIds.get(rpc.id)!.push(tag.id);
+  }
+
+  return rpcs.map((rpc) => ({
+    ...rpc,
+    tagIds: tagIds.get(rpc.id)!,
+    invalidTagIds: invalidTagIds.get(rpc.id)!,
+  }));
+}
+
+export type CheckRequirementResult = {
+  tagId: string;
+  minCount: number;
+  count: number;
+};
+
+export type CheckFailure = {
+  check: ApplicationRpcCheck;
+  unmetRequirements: CheckRequirementResult[];
+};
+
+// Checks are evaluated per chain: every requirement needs at least minCount
+// RPCs of that chain carrying the tag.
+export function evaluateChainChecks(
+  chain: string,
+  environmentId: string,
+  rpcs: readonly ApplicationRpc[],
+  checks: readonly ApplicationRpcCheck[],
+): CheckFailure[] {
+  const chainRpcs = rpcs.filter(
+    (rpc) => rpc.chain === chain && rpc.environmentId === environmentId,
+  );
+
+  const failures: CheckFailure[] = [];
+  for (const check of checks) {
+    const unmetRequirements = check.requirements
+      .map((requirement) => ({
+        tagId: requirement.tagId,
+        minCount: requirement.minCount,
+        count: chainRpcs.filter((rpc) => rpc.tagIds.includes(requirement.tagId))
+          .length,
+      }))
+      .filter((result) => result.count < result.minCount);
+
+    if (unmetRequirements.length > 0) {
+      failures.push({ check, unmetRequirements });
+    }
+  }
+
+  return failures.sort((a, b) => compareChecksBySeverity(a.check, b.check));
+}
+
+export function compareChecksBySeverity(
+  a: ApplicationRpcCheck,
+  b: ApplicationRpcCheck,
+): number {
+  return severityRank(b.severity) - severityRank(a.severity);
+}
+
+export function highestCheckFailureSeverity(
+  failures: readonly CheckFailure[],
+): RpcCheckSeverity | null {
+  if (failures.length === 0) return null;
+  return failures.some((failure) => failure.check.severity === "Red")
+    ? "Red"
+    : "Yellow";
+}
+
+export function failingChainSeverities(
+  environmentId: string | undefined,
+  chains: readonly string[],
+  rpcs: readonly ApplicationRpc[],
+  checks: readonly ApplicationRpcCheck[],
+): Map<string, RpcCheckSeverity> {
+  const result = new Map<string, RpcCheckSeverity>();
+  if (!environmentId) return result;
+  for (const chain of chains) {
+    const severity = highestCheckFailureSeverity(
+      evaluateChainChecks(chain, environmentId, rpcs, checks),
+    );
+    if (severity) result.set(chain, severity);
+  }
+  return result;
+}
+
+export type RpcChangeImpact = {
+  addedTagIds: string[];
+  removedTagIds: string[];
+  staleTagIds: string[];
+  newlyFailing: CheckFailure[];
+  newlyPassing: ApplicationRpcCheck[];
+};
+
+// What changing one RPC's capabilities does to its own tags and to the checks of its chain.
+export function rpcChangeImpact(
+  rpc: ApplicationRpc,
+  capabilities: readonly string[],
+  environmentRpcs: readonly ApplicationRpc[],
+  tags: readonly ApplicationRpcTag[],
+  checks: readonly ApplicationRpcCheck[],
+): RpcChangeImpact {
+  const before = resolveTags(environmentRpcs, tags);
+  const after = resolveTags(
+    environmentRpcs.map((item) =>
+      item.id === rpc.id ? { ...item, capabilities: [...capabilities] } : item,
+    ),
+    tags,
+  );
+  const rpcBefore = before.find((item) => item.id === rpc.id)!;
+  const rpcAfter = after.find((item) => item.id === rpc.id)!;
+
+  const staleTagIds = rpcAfter.invalidTagIds.filter(
+    (tagId) => !rpcBefore.invalidTagIds.includes(tagId),
+  );
+  const failuresBefore = evaluateChainChecks(rpc.chain, rpc.environmentId, before, checks);
+  const failuresAfter = evaluateChainChecks(rpc.chain, rpc.environmentId, after, checks);
+
+  return {
+    addedTagIds: rpcAfter.tagIds.filter((tagId) => !rpcBefore.tagIds.includes(tagId)),
+    removedTagIds: rpcBefore.tagIds.filter(
+      (tagId) => !rpcAfter.tagIds.includes(tagId) && !staleTagIds.includes(tagId),
+    ),
+    staleTagIds,
+    newlyFailing: failuresAfter.filter(
+      (failure) => !failuresBefore.some((item) => item.check.id === failure.check.id),
+    ),
+    newlyPassing: failuresBefore
+      .filter((failure) => !failuresAfter.some((item) => item.check.id === failure.check.id))
+      .map((failure) => failure.check),
+  };
+}
+
+function severityRank(severity: RpcCheckSeverity): number {
+  return severity === "Red" ? 1 : 0;
+}

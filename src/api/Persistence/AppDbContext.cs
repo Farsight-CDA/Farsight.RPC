@@ -24,9 +24,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<WalletPrivateKeyGroup> WalletPrivateKeyGroups => Set<WalletPrivateKeyGroup>();
 
     public DbSet<RpcEndpoint> Rpcs => Set<RpcEndpoint>();
-    public DbSet<RpcRule> RpcRules => Set<RpcRule>();
+    public DbSet<RpcProbe> RpcProbes => Set<RpcProbe>();
     public DbSet<RpcTag> RpcTags => Set<RpcTag>();
-    public DbSet<RpcRuleAssignment> RpcRuleAssignments => Set<RpcRuleAssignment>();
+    public DbSet<RpcTagCondition> RpcTagConditions => Set<RpcTagCondition>();
     public DbSet<RpcTagAssignment> RpcTagAssignments => Set<RpcTagAssignment>();
     public DbSet<RpcCheck> RpcChecks => Set<RpcCheck>();
     public DbSet<RpcCheckRequirement> RpcCheckRequirements => Set<RpcCheckRequirement>();

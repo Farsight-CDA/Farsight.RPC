@@ -118,7 +118,8 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("RPC endpoint or order conflicts with an existing RPC for this chain and environment.", 409);
         }
 
-        dbContext.Rpcs.Add(new RpcEndpoint
+        // RPCs are created from a validation probe, so the submitted capabilities are also recorded as the probe result.
+        var rpc = new RpcEndpoint
         {
             Id = Guid.NewGuid(),
             ApplicationId = req.ApplicationId,
@@ -129,7 +130,9 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             Capabilities = req.Capabilities,
             EthGetLogsLimit = req.EthGetLogsLimit,
             Order = req.Order,
-        });
+        };
+        rpc.RecordProbe(req.Capabilities, req.EthGetLogsLimit);
+        dbContext.Rpcs.Add(rpc);
 
         try
         {

@@ -21,7 +21,7 @@ const tagPalette = [
 
 // Derived from the id so the color survives renames and stays the same everywhere.
 export function rpcTagStyle(tag: ApplicationRpcTag, invalid = false): string {
-  if (invalid) return "border-dashed border-amber-500/40 bg-amber-500/10 text-amber-300";
+  if (invalid) return "border-dashed border-amber-400/70 bg-transparent text-amber-300";
   let hash = 2166136261;
   for (let i = 0; i < tag.id.length; i++) {
     hash = Math.imul(hash ^ tag.id.charCodeAt(i), 16777619);

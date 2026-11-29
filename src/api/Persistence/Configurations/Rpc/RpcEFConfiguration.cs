@@ -1,18 +1,12 @@
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Types;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Farsight.Rpc.Api.Persistence.Configurations.Rpc;
 
 public sealed class RpcEFConfiguration : IEntityTypeConfiguration<RpcEndpoint>
 {
-    private static readonly ValueComparer<RpcCapability[]> _capabilitiesComparer = new(
-        (left, right) => left != null && right != null && left.SequenceEqual(right),
-        values => values.Aggregate(0, (hash, value) => HashCode.Combine(hash, value)),
-        values => values.ToArray());
-
     public void Configure(EntityTypeBuilder<RpcEndpoint> entity)
     {
         entity.HasKey(x => x.Id);
@@ -35,9 +29,14 @@ public sealed class RpcEFConfiguration : IEntityTypeConfiguration<RpcEndpoint>
         entity.PrimitiveCollection(x => x.Capabilities)
             .HasColumnType("integer[]")
             .HasDefaultValue(Array.Empty<RpcCapability>())
-            .Metadata.SetValueComparer(_capabilitiesComparer);
+            .Metadata.SetValueComparer(RpcCapabilitiesValueComparer.Instance);
         entity.Property(x => x.EthGetLogsLimit);
         entity.Property(x => x.Order);
+
+        entity.HasOne(x => x.LastProbe)
+            .WithOne(x => x.Rpc)
+            .HasForeignKey<RpcProbe>(x => x.RpcId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         entity.ToTable("Rpcs");
     }

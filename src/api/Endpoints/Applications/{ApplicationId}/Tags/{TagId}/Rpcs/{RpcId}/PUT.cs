@@ -50,14 +50,19 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             ThrowError("RPC not found.", 404);
         }
 
-        string[] failingRules = [.. manualTag.RuleAssignments!
-            .Select(ruleAssignment => ruleAssignment.Rule!)
-            .Where(rule => !rule.Matches(rpc))
-            .Select(rule => rule.Name)
-            .Order(StringComparer.Ordinal)];
-        if(failingRules.Length > 0)
+        string[] failingConditions = [.. manualTag.Conditions!
+            .Where(condition => !condition.Matches(rpc))
+            .OrderBy(condition => condition.Order)
+            .Select(condition => condition switch
+            {
+                RpcTagCondition.AllOf => $"missing {String.Join(", ", condition.Capabilities.Except(rpc.Capabilities))}",
+                RpcTagCondition.AnyOf => $"needs one of {String.Join(", ", condition.Capabilities)}",
+                _ => throw new InvalidOperationException($"Unknown tag condition mode '{condition.Mode}'."),
+            })];
+
+        if(failingConditions.Length > 0)
         {
-            ThrowError($"RPC does not satisfy the tag rules: {String.Join(", ", failingRules)}.");
+            ThrowError($"RPC does not satisfy the tag conditions: {String.Join("; ", failingConditions)}.");
         }
 
         manualTag.Assign(rpc);

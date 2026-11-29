@@ -23,11 +23,9 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         DateTimeOffset? LastUsedAt
     );
 
-    public sealed record RuleSummary(
-        Guid Id,
-        string Name,
-        RpcCapability[] AllOf,
-        RpcCapability[] AnyOf
+    public sealed record TagConditionSummary(
+        RpcTagConditionMode Mode,
+        RpcCapability[] Capabilities
     );
 
     public sealed record TagSummary(
@@ -36,7 +34,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         string Description,
         RpcTagType Type,
         RpcTagSelection? Selection,
-        Guid[] RuleIds
+        TagConditionSummary[] Conditions
     );
 
     public sealed record CheckRequirementSummary(
@@ -60,7 +58,6 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         EnvironmentSummary[] Environments,
         ApiKeySummary[] ApiKeys,
         string Color,
-        RuleSummary[] Rules,
         TagSummary[] Tags,
         CheckSummary[] Checks
     );
@@ -99,17 +96,9 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             .Select(environment => new EnvironmentSummary(environment.Id, environment.Name, environment.Chains, environment.EnablePublicRpcs))
             .ToArrayAsync(ct);
 
-        var rules = await dbContext.RpcRules
-            .AsNoTracking()
-            .Where(rule => rule.ApplicationId == req.ApplicationId)
-            .OrderBy(rule => rule.Name)
-            .ThenBy(rule => rule.Id)
-            .Select(rule => new RuleSummary(rule.Id, rule.Name, rule.AllOf, rule.AnyOf))
-            .ToArrayAsync(ct);
-
         var tags = (await dbContext.RpcTags
             .AsNoTracking()
-            .Include(tag => tag.RuleAssignments)
+            .Include(tag => tag.Conditions)
             .Where(tag => tag.ApplicationId == req.ApplicationId)
             .OrderBy(tag => tag.Name)
             .ThenBy(tag => tag.Id)
@@ -120,7 +109,9 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
                 tag.Description,
                 tag.Type,
                 (tag as RpcTag.Automatic)?.Selection,
-                [.. tag.RuleAssignments!.Select(ruleAssignment => ruleAssignment.RuleId).Order()]
+                [.. tag.Conditions!
+                    .OrderBy(condition => condition.Order)
+                    .Select(condition => new TagConditionSummary(condition.Mode, condition.Capabilities))]
             ))
             .ToArray();
 
@@ -146,7 +137,6 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             environments,
             apiKeys,
             application.Color,
-            rules,
             tags,
             checks
         ), ct);

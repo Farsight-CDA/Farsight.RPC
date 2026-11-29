@@ -28,7 +28,7 @@ public sealed class RpcTagEFConfiguration : IEntityTypeConfiguration<RpcTag>
             .HasColumnName(nameof(RpcTag.Type))
             .HasMaxLength(20);
 
-        entity.HasMany(x => x.RuleAssignments)
+        entity.HasMany(x => x.Conditions)
             .WithOne(x => x.Tag)
             .HasForeignKey(x => x.TagId)
             .OnDelete(DeleteBehavior.Cascade);

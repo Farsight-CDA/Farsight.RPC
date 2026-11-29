@@ -13,12 +13,22 @@ public abstract class RpcTag
     public abstract RpcTagType Type { get; }
 
     //Navigation Property
-    public List<RpcRuleAssignment>? RuleAssignments { get; private set; }
+    public List<RpcTagCondition>? Conditions { get; private set; }
 
     //Navigation Property
     public ConsumerApplication? Application { get; private set; }
 
     public abstract IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<RpcEndpoint> rpcs);
+
+    public bool Matches(RpcEndpoint rpc)
+        => Conditions!.All(condition => condition.Matches(rpc));
+
+    public void ReplaceConditions(IEnumerable<(RpcTagConditionMode Mode, RpcCapability[] Capabilities)> conditions)
+    {
+        Conditions ??= [];
+        Conditions.Clear();
+        Conditions.AddRange(conditions.Select((condition, order) => RpcTagCondition.Create(this, order, condition.Mode, condition.Capabilities)));
+    }
 
     public sealed class Manual : RpcTag
     {
@@ -48,12 +58,12 @@ public abstract class RpcTag
             }
         }
 
-        // Assigned RPCs that no longer satisfy the tag rules keep their assignment but do not carry the tag.
+        // Assigned RPCs that no longer satisfy the tag conditions keep their assignment but do not carry the tag.
         public IEnumerable<RpcEndpoint> SelectInvalidRpcs(IEnumerable<RpcEndpoint> rpcs)
-            => rpcs.Where(rpc => IsAssigned(rpc) && !RuleAssignments!.All(ruleAssignment => ruleAssignment.Rule!.Matches(rpc)));
+            => rpcs.Where(rpc => IsAssigned(rpc) && !Matches(rpc));
 
         public override IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<RpcEndpoint> rpcs)
-            => rpcs.Where(rpc => IsAssigned(rpc) && RuleAssignments!.All(ruleAssignment => ruleAssignment.Rule!.Matches(rpc)));
+            => rpcs.Where(rpc => IsAssigned(rpc) && Matches(rpc));
     }
 
     public sealed class Automatic : RpcTag
@@ -65,7 +75,7 @@ public abstract class RpcTag
 
         public override IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<RpcEndpoint> rpcs)
         {
-            var matchingRpcs = rpcs.Where(rpc => RuleAssignments!.All(ruleAssignment => ruleAssignment.Rule!.Matches(rpc)));
+            var matchingRpcs = rpcs.Where(Matches);
             return Selection switch
             {
                 RpcTagSelection.All => matchingRpcs,

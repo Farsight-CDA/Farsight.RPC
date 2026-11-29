@@ -19,9 +19,6 @@ public sealed record ConsumerApplication
     public List<RpcEndpoint>? Rpcs { get; private set; }
 
     //Navigation Property
-    public List<RpcRule>? RpcRules { get; private set; }
-
-    //Navigation Property
     public List<RpcTag>? RpcTags { get; private set; }
 
     //Navigation Property

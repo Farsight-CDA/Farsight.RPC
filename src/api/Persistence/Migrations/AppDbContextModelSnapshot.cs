@@ -13,7 +13,7 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261129150000_RemoveRpcCheckName";
+        public override string LastMigrationId => "20261129152420_ReplaceRpcRulesWithTagConditions";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -204,47 +204,30 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.ToTable("Rpcs", (string)null);
                 });
 
-            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcRule", b =>
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcProbe", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.PrimitiveCollection<int[]>("AllOf")
+                    b.PrimitiveCollection<int[]>("Capabilities")
                         .IsRequired()
                         .HasColumnType("integer[]");
 
-                    b.PrimitiveCollection<int[]>("AnyOf")
-                        .IsRequired()
-                        .HasColumnType("integer[]");
+                    b.Property<decimal?>("EthGetLogsLimit")
+                        .HasColumnType("numeric(20,0)");
 
-                    b.Property<Guid>("ApplicationId")
+                    b.Property<DateTimeOffset>("ProbedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RpcId")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ApplicationId");
+                    b.HasIndex("RpcId")
+                        .IsUnique();
 
-                    b.ToTable("RpcRules", (string)null);
-                });
-
-            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcRuleAssignment", b =>
-                {
-                    b.Property<Guid>("TagId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("RuleId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("TagId", "RuleId");
-
-                    b.HasIndex("RuleId");
-
-                    b.ToTable("RpcRuleAssignments", (string)null);
+                    b.ToTable("RpcProbes", (string)null);
                 });
 
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTag", b =>
@@ -296,6 +279,38 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.HasIndex("RpcId");
 
                     b.ToTable("RpcTagAssignments", (string)null);
+                });
+
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTagCondition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<int[]>("Capabilities")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
+
+                    b.Property<string>("ModeDiscriminator")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("Mode");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("RpcTagConditions", (string)null);
+
+                    b.HasDiscriminator<string>("ModeDiscriminator").HasValue("RpcTagCondition");
+
+                    b.UseTphMappingStrategy();
                 });
 
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.RpcErrorGroup", b =>
@@ -570,6 +585,20 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.HasDiscriminator().HasValue("Manual");
                 });
 
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTagCondition+AllOf", b =>
+                {
+                    b.HasBaseType("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTagCondition");
+
+                    b.HasDiscriminator().HasValue("AllOf");
+                });
+
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTagCondition+AnyOf", b =>
+                {
+                    b.HasBaseType("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTagCondition");
+
+                    b.HasDiscriminator().HasValue("AnyOf");
+                });
+
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.SecurityKeyChallenge+Login", b =>
                 {
                     b.HasBaseType("Farsight.Rpc.Api.Persistence.Entities.SecurityKeyChallenge");
@@ -686,34 +715,15 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.Navigation("Provider");
                 });
 
-            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcRule", b =>
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcProbe", b =>
                 {
-                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.ConsumerApplication", "Application")
-                        .WithMany("RpcRules")
-                        .HasForeignKey("ApplicationId")
+                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcEndpoint", "Rpc")
+                        .WithOne("LastProbe")
+                        .HasForeignKey("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcProbe", "RpcId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Application");
-                });
-
-            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcRuleAssignment", b =>
-                {
-                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcRule", "Rule")
-                        .WithMany()
-                        .HasForeignKey("RuleId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTag", "Tag")
-                        .WithMany("RuleAssignments")
-                        .HasForeignKey("TagId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Rule");
-
-                    b.Navigation("Tag");
+                    b.Navigation("Rpc");
                 });
 
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTag", b =>
@@ -742,6 +752,17 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Rpc");
+
+                    b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTagCondition", b =>
+                {
+                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTag", "Tag")
+                        .WithMany("Conditions")
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Tag");
                 });
@@ -801,8 +822,6 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
 
                     b.Navigation("RpcChecks");
 
-                    b.Navigation("RpcRules");
-
                     b.Navigation("RpcTags");
 
                     b.Navigation("Rpcs");
@@ -813,9 +832,14 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.Navigation("Requirements");
                 });
 
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcEndpoint", b =>
+                {
+                    b.Navigation("LastProbe");
+                });
+
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTag", b =>
                 {
-                    b.Navigation("RuleAssignments");
+                    b.Navigation("Conditions");
                 });
 
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.RpcProvider", b =>

@@ -10,8 +10,7 @@ public static class RpcTagResolution
     {
         public IQueryable<RpcTag> IncludeResolutionData()
             => tags
-                .Include(static tag => tag.RuleAssignments!)
-                    .ThenInclude(static ruleAssignment => ruleAssignment.Rule)
+                .Include(static tag => tag.Conditions)
                 .Include(static tag => ((RpcTag.Manual) tag).RpcAssignments)
                 .AsSplitQuery();
     }

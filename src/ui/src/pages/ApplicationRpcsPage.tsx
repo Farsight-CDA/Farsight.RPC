@@ -1,227 +1,44 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useParams, useSearchParams } from "@solidjs/router";
 import LoadingSpinner from "../components/LoadingSpinner";
-import SearchIcon from "../components/icons/SearchIcon";
-import PencilIcon from "../components/icons/PencilIcon";
-import TrashIcon from "../components/icons/TrashIcon";
-import LightningIcon from "../components/icons/LightningIcon";
-import EmptyStateIcon from "../components/icons/EmptyStateIcon";
-import ProviderIcon from "../components/icons/ProviderIcon";
-import RpcIcon from "../components/icons/RpcIcon";
-import PlusIcon from "../components/icons/PlusIcon";
-import ChevronDownIcon from "../components/icons/ChevronDownIcon";
-import CheckmarkIcon from "../components/icons/CheckmarkIcon";
-import CopyIcon from "../components/icons/CopyIcon";
-import WarningIcon from "../components/icons/WarningIcon";
-import TagIcon from "../components/icons/TagIcon";
-import CheckSeverityBadge from "../components/CheckSeverityBadge";
-import RpcTagChip from "../components/RpcTagChip";
-import {
-  allRpcCapabilities,
-  formatRpcCapability,
-  rpcCapabilityStyle,
-  type RpcCapability,
-  type RpcCapabilityError,
-} from "../components/RpcCapabilitiesField";
-import RpcStateFields from "../components/RpcStateFields";
 import Modal from "../components/Modal";
+import Popover from "../components/Popover";
+import RpcTagChip from "../components/RpcTagChip";
+import ChainSidebar from "../components/rpcs/ChainSidebar";
+import CreateRpcModal from "../components/rpcs/CreateRpcModal";
+import RpcRow, { rpcRowGrid } from "../components/rpcs/RpcRow";
+import CheckmarkIcon from "../components/icons/CheckmarkIcon";
+import ChevronDownIcon from "../components/icons/ChevronDownIcon";
+import CloseIcon from "../components/icons/CloseIcon";
+import CopyIcon from "../components/icons/CopyIcon";
+import EmptyStateIcon from "../components/icons/EmptyStateIcon";
+import PlusIcon from "../components/icons/PlusIcon";
+import SearchIcon from "../components/icons/SearchIcon";
+import TagIcon from "../components/icons/TagIcon";
+import WarningIcon from "../components/icons/WarningIcon";
 import { useAuth } from "../lib/auth";
-import {
-  useReferenceData,
-  type RpcProviderSummary,
-} from "../lib/reference-data";
-import {
-  useApplicationData,
-  type ApplicationRpc,
-  type ApplicationRpcTag,
-  type RpcCheckSeverity,
-} from "../lib/application-data";
-import {
-  evaluateChainChecks,
-  highestCheckFailureSeverity,
-  ruleMatchesCapabilities,
-  type CheckFailure,
-} from "../lib/check-validation";
+import { useReferenceData } from "../lib/reference-data";
+import { useApplicationData, type ApplicationRpc } from "../lib/application-data";
 import { useEnvironment } from "../lib/environment-context";
+import { apiRequest, errorMessage } from "../lib/api";
 import { createCopyFeedback } from "../lib/createCopyFeedback";
+import { evaluateChainChecks, failingChainSeverities } from "../lib/rpc-policy";
+import { capabilityGroupsFor, formatRpcCapability } from "../lib/rpc-capabilities";
 
-function CopyEndpointButton(props: { address: string }) {
+function PublicRpcAddress(props: { address: string }) {
   const { copied, copy } = createCopyFeedback();
-
   return (
-    <button
-      type="button"
-      onClick={() => copy(props.address)}
-      class="inline-flex size-6 shrink-0 items-center justify-center rounded border border-b-border bg-b-field text-b-ink transition-all duration-200 hover:border-b-border-hover hover:bg-b-stripe focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-b-accent"
-      title={copied() ? "Copied" : "Copy endpoint URL"}
-    >
-      {copied() ? (
-        <CheckmarkIcon class="size-3 text-b-accent" />
-      ) : (
-        <CopyIcon class="size-3 opacity-70" />
-      )}
-    </button>
-  );
-}
-
-async function readErrorMessage(
-  response: Response,
-  fallback: string,
-): Promise<string> {
-  try {
-    const data = (await response.json()) as {
-      message?: string;
-      errors?: Record<string, string[]>;
-    };
-    if (data.message && data.message !== "One or more errors occurred!")
-      return data.message;
-    const first = data.errors && Object.values(data.errors).flat()[0];
-    if (first) return first;
-  } catch {}
-  return fallback;
-}
-
-const rpcValidationTimeoutMs = 17_000;
-const rpcValidationTimedOutMessage = "RPC validation timed out.";
-
-type RpcTestStatus = "untested" | "testing" | "passed" | "failed";
-
-type ProbeResult = {
-  compatibility: {
-    supportsPush0: boolean;
-    supportsMCopy: boolean;
-    supportsTStore: boolean;
-    supportsBaseFee: boolean;
-  };
-  capabilities: RpcCapability[];
-  ethGetLogsLimit: number | null;
-  errors?: RpcCapabilityError[];
-};
-
-async function validateRpcEndpoint(
-  token: string,
-  address: string,
-  chain: string,
-): Promise<
-  | { ok: true; result: ProbeResult }
-  | { ok: false; message: string }
-> {
-  const controller = new AbortController();
-  const timeoutId = globalThis.setTimeout(
-    () => controller.abort(),
-    rpcValidationTimeoutMs,
-  );
-
-  try {
-    const response = await fetch("/api/Rpcs/Validate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ address: address.trim(), chain }),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      return {
-        ok: false,
-        message: await readErrorMessage(response, "RPC validation failed"),
-      };
-    }
-    const data = (await response.json()) as ProbeResult;
-    return { ok: true, result: data };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return { ok: false, message: rpcValidationTimedOutMessage };
-    }
-
-    throw error;
-  } finally {
-    globalThis.clearTimeout(timeoutId);
-  }
-}
-
-const addressHint = "Enter a valid HTTP, HTTPS, WS, or WSS URL.";
-
-function isValidRpcAddress(value: string): boolean {
-  try {
-    const url = new URL(value.trim());
-    return ["http:", "https:", "ws:", "wss:"].includes(url.protocol);
-  } catch {
-    return false;
-  }
-}
-
-function validateRpcAddressInput(input: HTMLInputElement): boolean {
-  const valid = input.value.length === 0 || isValidRpcAddress(input.value);
-  input.setCustomValidity(valid ? "" : addressHint);
-  return valid;
-}
-
-function parsePositiveInteger(value: string): number | null {
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function inferProviderFromUrl(
-  url: string,
-  providers: RpcProviderSummary[],
-): string | null {
-  const lower = url.toLowerCase();
-  const match = providers.find((p) => lower.includes(p.name.toLowerCase()));
-  return match?.id ?? null;
-}
-
-function getCompatibilitySummary(result: ProbeResult): string | null {
-  const items: string[] = [];
-  if (result.compatibility.supportsPush0) items.push("PUSH0");
-  if (result.compatibility.supportsMCopy) items.push("MCOPY");
-  if (result.compatibility.supportsTStore) items.push("TSTORE");
-  if (result.compatibility.supportsBaseFee) items.push("BASEFEE");
-  return items.length > 0 ? items.join(", ") : null;
-}
-
-function ProbeSuccessMessage(props: { result: ProbeResult }) {
-  const summary = () => getCompatibilitySummary(props.result);
-
-  return (
-    <div class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-green-400">
-      <div class="flex items-center gap-2">
-        <CheckmarkIcon class="size-3.5" />
-        <span>Looks correct</span>
-      </div>
-      <Show when={summary()}>
-        <span class="text-[0.65rem] text-b-ink/50">
-          Compatibility: {summary()}
-        </span>
-      </Show>
+    <div class="group flex items-center gap-2 py-1.5 text-xs">
+      <span class="truncate text-b-ink/70">{props.address}</span>
+      <button
+        type="button"
+        onClick={() => copy(props.address)}
+        class="shrink-0 text-b-ink/40 opacity-0 transition-opacity hover:text-b-ink group-hover:opacity-100"
+        title={copied() ? "Copied" : "Copy URL"}
+      >
+        <CopyIcon class={`size-3.5 ${copied() ? "text-b-accent" : ""}`} />
+      </button>
     </div>
-  );
-}
-
-function ProbeStatusMessages(props: {
-  status: RpcTestStatus;
-  result: ProbeResult | null;
-  error: string | null;
-}) {
-  return (
-    <>
-      <Show when={props.status === "testing"}>
-        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-          <LoadingSpinner class="size-3.5" />
-          <span>Probing endpoint…</span>
-        </div>
-      </Show>
-      <Show when={props.status === "passed" && props.result}>
-        {(result) => <ProbeSuccessMessage result={result()} />}
-      </Show>
-      <Show when={props.status === "failed"}>
-        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
-          <WarningIcon class="size-3.5" />
-          <span>{props.error ?? "RPC validation failed"}</span>
-        </div>
-      </Show>
-    </>
   );
 }
 
@@ -229,2061 +46,743 @@ export default function ApplicationRpcsPage() {
   const auth = useAuth();
   const referenceData = useReferenceData();
   const applicationData = useApplicationData();
+  const environment = useEnvironment();
   const params = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const applicationId = () => params.applicationId;
+
+  const providers = referenceData.rpcProviders.data;
+  const rpcs = applicationData.rpcs.data;
+  const tags = applicationData.tags.data;
+  const checks = applicationData.checks.data;
+
+  const selectedEnvironment = createMemo(
+    () =>
+      environment
+        .environments()
+        .find((item) => item.id === environment.selectedEnvironmentId()) ?? null,
+  );
+
+  const environmentQuery = () => {
+    const environmentId = environment.selectedEnvironmentId();
+    return environmentId ? `?environment=${environmentId}` : "";
+  };
+  const providersHref = () => `/applications/${params.applicationId}/providers${environmentQuery()}`;
+  const policyHref = () => `/applications/${params.applicationId}/policy${environmentQuery()}`;
+
+  const environmentRpcs = createMemo(() =>
+    rpcs().filter((rpc) => rpc.environmentId === environment.selectedEnvironmentId()),
+  );
+
+  const chains = createMemo(() =>
+    [...new Set(selectedEnvironment()?.chains ?? [])].sort((a, b) => a.localeCompare(b)),
+  );
+
+  const inactiveChains = createMemo(() => {
+    const active = new Set(chains());
+    return [...new Set(referenceData.chains.data())]
+      .filter((chain) => !active.has(chain))
+      .sort((a, b) => a.localeCompare(b));
+  });
+
+  const failing = createMemo(() =>
+    failingChainSeverities(
+      environment.selectedEnvironmentId(),
+      chains(),
+      environmentRpcs(),
+      checks(),
+    ),
+  );
+
+  const rpcCounts = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const rpc of environmentRpcs()) counts.set(rpc.chain, (counts.get(rpc.chain) ?? 0) + 1);
+    return counts;
+  });
+
+  const tagsById = createMemo(() => new Map(tags().map((tag) => [tag.id, tag])));
 
   const requestedChain = () => {
     const value = searchParams.chain;
     return Array.isArray(value) ? value[0] : value;
   };
 
-  const allChains = referenceData.chains.data;
-  const allChainsState = referenceData.chains.state;
-  const allChainsError = referenceData.chains.error;
-  const providers = referenceData.rpcProviders.data;
-  const providersState = referenceData.rpcProviders.state;
-  const providersError = referenceData.rpcProviders.error;
-  const rpcs = applicationData.rpcs.data;
-  const rpcsState = applicationData.rpcs.state;
-  const rpcsError = applicationData.rpcs.error;
-  const publicRpcs = applicationData.publicRpcs.data;
-  const publicRpcsState = applicationData.publicRpcs.state;
-  const rules = applicationData.rules.data;
-  const tags = applicationData.tags.data;
-  const checks = applicationData.checks.data;
+  const activeChain = createMemo(() => {
+    const requested = requestedChain();
+    return requested && chains().includes(requested) ? requested : (chains()[0] ?? null);
+  });
 
-  const environment = useEnvironment();
-  const selectedEnvironment = createMemo(
-    () =>
-      environment
-        .environments()
-        .find((item) => item.id === environment.selectedEnvironmentId()) ??
-      null,
+  const selectChain = (chain: string) => setSearchParams({ chain });
+
+  createEffect(() => {
+    const chain = activeChain();
+    if (requestedChain() !== chain) setSearchParams({ chain: chain ?? undefined }, { replace: true });
+  });
+
+  const chainRpcs = createMemo(() =>
+    environmentRpcs()
+      .filter((rpc) => rpc.chain === activeChain())
+      .sort((a, b) => a.order - b.order),
   );
 
-  const [filterText, setFilterText] = createSignal("");
-  const [filterFailingOnly, setFilterFailingOnly] = createSignal(false);
-  const [isAddingChains, setIsAddingChains] = createSignal(false);
-  const [chainsToAdd, setChainsToAdd] = createSignal<Set<string>>(new Set());
-  const [chainMutationError, setChainMutationError] = createSignal<
-    string | null
-  >(null);
-  const [chainMutationLoading, setChainMutationLoading] = createSignal(false);
-
-  const [createRpcModalOpen, setCreateRpcModalOpen] = createSignal(false);
-  const [selectedChainForRpc, setSelectedChainForRpc] =
-    createSignal<string>("");
-  const [createStep, setCreateStep] = createSignal<1 | 2>(1);
-  const [newRpcAddress, setNewRpcAddress] = createSignal("");
-  const [newRpcProviderId, setNewRpcProviderId] = createSignal<string>("");
-  const [newRpcCapabilities, setNewRpcCapabilities] = createSignal<
-    Set<RpcCapability>
-  >(new Set());
-  const [newRpcEthGetLogsLimit, setNewRpcEthGetLogsLimit] = createSignal("");
-  const [createRpcError, setCreateRpcError] = createSignal<string | null>(null);
-  const [createRpcLoading, setCreateRpcLoading] = createSignal(false);
-  const [createRpcTestStatus, setCreateRpcTestStatus] =
-    createSignal<RpcTestStatus>("untested");
-  const [createRpcTestResult, setCreateRpcTestResult] =
-    createSignal<ProbeResult | null>(null);
-  const [createRpcTestError, setCreateRpcTestError] = createSignal<
-    string | null
-  >(null);
-  const [createRpcSaveConfirm, setCreateRpcSaveConfirm] = createSignal(false);
-  const [createProviderAutoInferred, setCreateProviderAutoInferred] =
-    createSignal(false);
-  const [createCapabilitiesAutoInferred, setCreateCapabilitiesAutoInferred] =
-    createSignal(false);
-
-  const [rpcToEdit, setRpcToEdit] = createSignal<ApplicationRpc | null>(null);
-  const [editRpcProviderId, setEditRpcProviderId] = createSignal<string>("");
-  const [editRpcCapabilities, setEditRpcCapabilities] = createSignal<
-    Set<RpcCapability>
-  >(new Set());
-  const [editRpcEthGetLogsLimit, setEditRpcEthGetLogsLimit] = createSignal("");
-  const [editRpcError, setEditRpcError] = createSignal<string | null>(null);
-  const [editRpcLoading, setEditRpcLoading] = createSignal(false);
-  const [editRpcTestStatus, setEditRpcTestStatus] =
-    createSignal<RpcTestStatus>("untested");
-  const [editRpcTestResult, setEditRpcTestResult] =
-    createSignal<ProbeResult | null>(null);
-  const [editRpcTestError, setEditRpcTestError] = createSignal<string | null>(
-    null,
-  );
-  const [editRpcSaveConfirm, setEditRpcSaveConfirm] = createSignal(false);
-
-  let newRpcAddressInput!: HTMLInputElement;
-
-  const [rpcToDelete, setRpcToDelete] = createSignal<ApplicationRpc | null>(
-    null,
-  );
-  const [deleteRpcError, setDeleteRpcError] = createSignal<string | null>(null);
-  const [deleteRpcLoading, setDeleteRpcLoading] = createSignal(false);
-
-  const [chainToDisable, setChainToDisable] = createSignal<string | null>(null);
-  const [disableChainError, setDisableChainError] = createSignal<string | null>(
-    null,
-  );
-  const [disableChainLoading, setDisableChainLoading] = createSignal(false);
-
-  const [rpcToTag, setRpcToTag] = createSignal<ApplicationRpc | null>(null);
-  const [tagMutationTagId, setTagMutationTagId] = createSignal<string | null>(
-    null,
-  );
-  const [tagMutationError, setTagMutationError] = createSignal<string | null>(
-    null,
+  const chainPublicRpcs = createMemo(() =>
+    applicationData.publicRpcs
+      .data()
+      .filter(
+        (rpc) =>
+          rpc.environmentId === environment.selectedEnvironmentId() &&
+          rpc.chain === activeChain(),
+      ),
   );
 
-  // Drag and drop state
+  const chainFailures = createMemo(() => {
+    const chain = activeChain();
+    const environmentId = environment.selectedEnvironmentId();
+    if (!chain || !environmentId) return [];
+    return evaluateChainChecks(chain, environmentId, environmentRpcs(), checks());
+  });
+
+  // ---------- table filters ----------
+
+  const [query, setQuery] = createSignal("");
+  const [tagFilter, setTagFilter] = createSignal<string | null>(null);
+  const [capabilityFilter, setCapabilityFilter] = createSignal<string | null>(null);
+  const [tagFilterOpen, setTagFilterOpen] = createSignal(false);
+  const [capabilityFilterOpen, setCapabilityFilterOpen] = createSignal(false);
+  let tagFilterButton: HTMLButtonElement | undefined;
+  let capabilityFilterButton: HTMLButtonElement | undefined;
+
+  const providerName = (providerId: string) =>
+    providers().find((provider) => provider.id === providerId)?.name ?? "";
+
+  const filtersActive = () =>
+    query().trim() !== "" || tagFilter() !== null || capabilityFilter() !== null;
+
+  const visibleRpcs = createMemo(() => {
+    const text = query().trim().toLowerCase();
+    const tagId = tagFilter();
+    const capability = capabilityFilter();
+    return chainRpcs().filter(
+      (rpc) =>
+        (!text ||
+          rpc.address.toLowerCase().includes(text) ||
+          providerName(rpc.providerId).toLowerCase().includes(text)) &&
+        (!tagId || rpc.tagIds.includes(tagId) || rpc.invalidTagIds.includes(tagId)) &&
+        (!capability || rpc.capabilities.includes(capability)),
+    );
+  });
+
+  const visibleRpcIds = createMemo(() => visibleRpcs().map((rpc) => rpc.id));
+  const rpcById = createMemo(() => new Map(chainRpcs().map((rpc) => [rpc.id, rpc])));
+
+  const sortedTags = createMemo(() => [...tags()].sort((a, b) => a.name.localeCompare(b.name)));
+
+  const clearFilters = () => {
+    setQuery("");
+    setTagFilter(null);
+    setCapabilityFilter(null);
+  };
+
+  // ---------- reorder ----------
+
   const [dragRpcId, setDragRpcId] = createSignal<string | null>(null);
   const [dragOverIndex, setDragOverIndex] = createSignal<number | null>(null);
-  const [orderUpdateLoading, setOrderUpdateLoading] = createSignal(false);
+  const [reordering, setReordering] = createSignal(false);
+  const [pageError, setPageError] = createSignal<string | null>(null);
 
-  createEffect(() => {
-    const prods = providers();
-    const current = newRpcProviderId();
-    if (current && !prods.some((p) => p.id === current)) {
-      setNewRpcProviderId("");
-    }
-  });
-
-  const availableChains = createMemo(() => {
-    const uniqueChains = new Set(selectedEnvironment()?.chains ?? []);
-    return Array.from(uniqueChains).sort((a, b) => a.localeCompare(b));
-  });
-
-  const inactiveChains = createMemo(() => {
-    const activeChains = new Set(selectedEnvironment()?.chains ?? []);
-    return Array.from(new Set(allChains()))
-      .filter((chain) => !activeChains.has(chain))
-      .sort((a, b) => a.localeCompare(b));
-  });
-
-  const getChainRpcs = (chain: string, environment: string) => {
-    return rpcs().filter(
-      (rpc) => rpc.chain === chain && rpc.environmentId === environment,
-    );
-  };
-
-  const checkFailuresByChain = createMemo(() => {
-    const envId = environment.selectedEnvironmentId();
-    const result = new Map<string, CheckFailure[]>();
-    if (!envId) return result;
-    const allChecks = checks();
-    const allRpcs = rpcs();
-    for (const chain of availableChains()) {
-      const failures = evaluateChainChecks(chain, envId, allRpcs, allChecks);
-      if (failures.length > 0) result.set(chain, failures);
-    }
-    return result;
-  });
-
-  const failingChains = createMemo(() => {
-    const result = new Map<string, RpcCheckSeverity>();
-    for (const [chain, failures] of checkFailuresByChain()) {
-      result.set(chain, highestCheckFailureSeverity(failures)!);
-    }
-    return result;
-  });
-
-  const tagsById = createMemo(
-    () => new Map(tags().map((tag) => [tag.id, tag])),
-  );
-
-  const rulesById = createMemo(
-    () => new Map(rules().map((rule) => [rule.id, rule])),
-  );
-
-  const manualTags = createMemo(() =>
-    tags()
-      .filter((tag) => tag.type === "Manual")
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  );
-
-  const rpcTags = (rpc: ApplicationRpc) =>
-    rpc.tagIds
-      .map((tagId) => tagsById().get(tagId))
-      .filter((tag): tag is ApplicationRpcTag => tag !== undefined)
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-  const rpcInvalidTags = (rpc: ApplicationRpc) =>
-    rpc.invalidTagIds
-      .map((tagId) => tagsById().get(tagId))
-      .filter((tag): tag is ApplicationRpcTag => tag !== undefined)
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-  const failingTagRuleNames = (tag: ApplicationRpcTag, rpc: ApplicationRpc) =>
-    tag.ruleIds
-      .map((ruleId) => rulesById().get(ruleId))
-      .filter(
-        (rule) =>
-          rule !== undefined && !ruleMatchesCapabilities(rule, rpc.capabilities),
-      )
-      .map((rule) => rule!.name)
-      .sort((a, b) => a.localeCompare(b));
-
-  const describeUnmetRequirement = (tagId: string, minCount: number, count: number) =>
-    `${count}/${minCount} ${tagsById().get(tagId)?.name ?? "unknown tag"}`;
-
-  const highestFailureSeverity = createMemo(() =>
-    Array.from(failingChains().values()).includes("Red") ? "Red" : "Yellow",
-  );
-
-  const filteredChains = createMemo(() => {
-    const filter = filterText().trim().toLowerCase();
-    const failing = failingChains();
-    let list = availableChains();
-    if (filterFailingOnly()) {
-      list = list.filter((chain) => failing.has(chain));
-    }
-    if (filter) {
-      list = list.filter((chain) => chain.toLowerCase().includes(filter));
-    }
-    return list;
-  });
-
-  const filteredInactiveChains = createMemo(() => {
-    const chains = inactiveChains();
-    const filter = filterText().trim().toLowerCase();
-    if (!filter) return chains;
-    return chains.filter((chain) => chain.toLowerCase().includes(filter));
-  });
-
-  const activeChain = createMemo(() => {
-    const list = filteredChains();
-    const requested = requestedChain();
-    return requested && list.includes(requested) ? requested : (list[0] ?? null);
-  });
-
-  const setActiveChain = (chain: string) => {
-    setSearchParams({ chain });
-  };
-
-  createEffect(() => {
-    const selected = activeChain();
-    if (requestedChain() !== selected) {
-      setSearchParams({ chain: selected ?? undefined }, { replace: true });
-    }
-  });
-
-  createEffect(() => {
-    if (filterFailingOnly() && failingChains().size === 0) {
-      setFilterFailingOnly(false);
-    }
-  });
-
-  const providersHref = () => {
-    const query = new URLSearchParams();
+  const reorder = async (fromIndex: number, toIndex: number) => {
+    const token = auth.token;
+    const applicationId = params.applicationId;
     const environmentId = environment.selectedEnvironmentId();
-    if (environmentId) query.set("environment", environmentId);
-    const search = query.toString();
-    return `/applications/${applicationId()}/providers${search ? `?${search}` : ""}`;
-  };
-
-  const activeChainRpcs = createMemo(() => {
     const chain = activeChain();
-    const env = environment.selectedEnvironmentId() || "";
-    if (!chain) return [];
-    return getChainRpcs(chain, env).sort((a, b) => a.order - b.order);
-  });
+    const items = chainRpcs();
+    if (!token || !environmentId || !chain) return;
+    if (fromIndex === toIndex || fromIndex + 1 === toIndex) return;
 
-  const activePublicRpcs = createMemo(() => {
-    const chain = activeChain();
-    const env = environment.selectedEnvironmentId();
-    if (!chain || !env) return [];
-    return publicRpcs().filter(
-      (rpc) => rpc.environmentId === env && rpc.chain === chain,
-    );
-  });
+    const moved = items[fromIndex];
+    const without = items.filter((_, index) => index !== fromIndex);
+    const target = fromIndex < toIndex ? toIndex - 1 : toIndex;
+    const reordered = [...without.slice(0, target), moved, ...without.slice(target)];
 
-  const [expandedPublicRpcGroups, setExpandedPublicRpcGroups] = createSignal<
-    Set<string>
-  >(new Set());
-
-  const activePublicRpcGroupKey = () =>
-    `${environment.selectedEnvironmentId() ?? ""}:${activeChain() ?? ""}`;
-
-  const isActivePublicRpcGroupExpanded = () =>
-    expandedPublicRpcGroups().has(activePublicRpcGroupKey());
-
-  const toggleActivePublicRpcGroup = () => {
-    const key = activePublicRpcGroupKey();
-    const next = new Set(expandedPublicRpcGroups());
-    if (next.has(key)) {
-      next.delete(key);
-    } else {
-      next.add(key);
-    }
-    setExpandedPublicRpcGroups(next);
-  };
-
-  const toggleAddChainsMode = () => {
-    setChainMutationError(null);
-    setChainsToAdd(new Set<string>());
-    setFilterFailingOnly(false);
-    setIsAddingChains(!isAddingChains());
-  };
-
-  const cancelAddChains = () => {
-    if (chainMutationLoading()) return;
-    setIsAddingChains(false);
-    setChainsToAdd(new Set<string>());
-  };
-
-  const toggleChainSelection = (chain: string) => {
-    const current = new Set<string>(chainsToAdd());
-    if (current.has(chain)) {
-      current.delete(chain);
-    } else {
-      current.add(chain);
-    }
-    setChainsToAdd(current);
-  };
-
-  const handleAddChains = async () => {
-    const environmentId = environment.selectedEnvironmentId();
-    const chains = Array.from(chainsToAdd());
-    if (!environmentId || chains.length === 0) return;
-
-    setChainMutationError(null);
-    setChainMutationLoading(true);
+    setReordering(true);
+    setPageError(null);
     try {
-      for (const chain of chains) {
-        await applicationData.addEnvironmentChain(environmentId, chain);
-      }
-      setActiveChain(chains[0]);
-      setIsAddingChains(false);
-      setChainsToAdd(new Set<string>());
-    } catch (err) {
-      setChainMutationError(
-        err instanceof Error ? err.message : "Failed to add chains",
-      );
-    } finally {
-      setChainMutationLoading(false);
-    }
-  };
-
-  const handleDisableChain = async (chain: string) => {
-    const environmentId = environment.selectedEnvironmentId();
-    if (!environmentId) return;
-
-    const chainRpcs = getChainRpcs(chain, environmentId);
-    if (chainRpcs.length > 0) {
-      setDisableChainError(null);
-      setChainToDisable(chain);
-      return;
-    }
-
-    await performDisableChain(chain);
-  };
-
-  const performDisableChain = async (chain: string) => {
-    const environmentId = environment.selectedEnvironmentId();
-    if (!environmentId) return;
-
-    // When confirming from the modal, errors must be shown inside the modal,
-    // since the page-level error is hidden behind the overlay.
-    const fromModal = chainToDisable() === chain;
-    const setError = fromModal ? setDisableChainError : setChainMutationError;
-
-    setError(null);
-    setDisableChainLoading(true);
-    try {
-      await applicationData.removeEnvironmentChain(environmentId, chain);
-      setChainToDisable(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to disable chain");
-    } finally {
-      setDisableChainLoading(false);
-    }
-  };
-
-  const openCreateRpcModal = (chain: string) => {
-    setCreateRpcError(null);
-    setCreateStep(1);
-    setCreateRpcTestStatus("untested");
-    setCreateRpcTestResult(null);
-    setCreateRpcTestError(null);
-    setCreateRpcSaveConfirm(false);
-    setCreateProviderAutoInferred(false);
-    setCreateCapabilitiesAutoInferred(false);
-    setSelectedChainForRpc(chain);
-    setNewRpcAddress("");
-    setNewRpcProviderId("");
-    setNewRpcCapabilities(new Set<RpcCapability>());
-    setNewRpcEthGetLogsLimit("");
-    setCreateRpcModalOpen(true);
-  };
-
-  const closeCreateRpcModal = () => {
-    if (createRpcLoading()) return;
-    setCreateStep(1);
-    setCreateRpcTestStatus("untested");
-    setCreateRpcTestResult(null);
-    setCreateRpcTestError(null);
-    setCreateRpcSaveConfirm(false);
-    setCreateProviderAutoInferred(false);
-    setCreateCapabilitiesAutoInferred(false);
-    setCreateRpcModalOpen(false);
-    setSelectedChainForRpc("");
-  };
-
-  const openEditRpcModal = async (rpc: ApplicationRpc) => {
-    setEditRpcError(null);
-    setEditRpcTestStatus("untested");
-    setEditRpcTestResult(null);
-    setEditRpcTestError(null);
-    setEditRpcSaveConfirm(false);
-    setRpcToEdit(rpc);
-    setEditRpcProviderId(rpc.providerId);
-    setEditRpcCapabilities(
-      new Set(rpc.capabilities.filter(isKnownCapability)),
-    );
-    setEditRpcEthGetLogsLimit(
-      rpc.ethGetLogsLimit === null ? "" : String(rpc.ethGetLogsLimit),
-    );
-
-    const token = auth.token;
-    if (token && isValidRpcAddress(rpc.address)) {
-      setEditRpcTestStatus("testing");
-      try {
-        const result = await validateRpcEndpoint(token, rpc.address, rpc.chain);
-        if (result.ok) {
-          setEditRpcTestStatus("passed");
-          setEditRpcTestResult(result.result);
-        } else {
-          setEditRpcTestStatus("failed");
-          setEditRpcTestError(result.message);
-        }
-      } catch (err) {
-        setEditRpcTestStatus("failed");
-        setEditRpcTestError(
-          err instanceof Error ? err.message : "RPC validation failed",
-        );
-      }
-    }
-  };
-
-  const closeEditRpcModal = () => {
-    if (editRpcLoading()) return;
-    setEditRpcTestStatus("untested");
-    setEditRpcTestResult(null);
-    setEditRpcTestError(null);
-    setEditRpcSaveConfirm(false);
-    setRpcToEdit(null);
-  };
-
-  const closeDeleteRpcModal = () => {
-    if (!deleteRpcLoading()) setRpcToDelete(null);
-  };
-
-  const closeDisableChainModal = () => {
-    if (!disableChainLoading()) setChainToDisable(null);
-  };
-
-  function isKnownCapability(value: string): value is RpcCapability {
-    return (allRpcCapabilities as readonly string[]).includes(value);
-  }
-
-  function parseProbeEthGetLogsLimit(value: number | null): number | null {
-    if (value === null) return null;
-    return parsePositiveInteger(String(value));
-  }
-
-  const runCreateRpcTest = async (): Promise<boolean> => {
-    const token = auth.token;
-    const chain = selectedChainForRpc();
-    if (!token) {
-      setCreateRpcError("Your session has expired. Please sign in again.");
-      return false;
-    }
-    if (!chain) {
-      setCreateRpcError("No chain selected.");
-      return false;
-    }
-    const address = newRpcAddress().trim();
-    if (!isValidRpcAddress(address)) {
-      setCreateRpcError(addressHint);
-      newRpcAddressInput.setCustomValidity(addressHint);
-      newRpcAddressInput.reportValidity();
-      return false;
-    }
-
-    const inferredProvider = inferProviderFromUrl(address, providers());
-    if (inferredProvider) {
-      setNewRpcProviderId(inferredProvider);
-      setCreateProviderAutoInferred(true);
-    }
-
-    setCreateRpcError(null);
-    setCreateRpcTestStatus("testing");
-    setCreateRpcTestResult(null);
-    setCreateRpcTestError(null);
-    setCreateRpcSaveConfirm(false);
-    setCreateCapabilitiesAutoInferred(false);
-    try {
-      const result = await validateRpcEndpoint(token, address, chain);
-      if (result.ok) {
-        setCreateRpcTestStatus("passed");
-        setCreateRpcTestResult(result.result);
-        const detected = new Set(result.result.capabilities);
-        if (detected.size > 0) {
-          setNewRpcCapabilities(detected);
-          setCreateCapabilitiesAutoInferred(true);
-        }
-        const detectedLimit = parseProbeEthGetLogsLimit(
-          result.result.ethGetLogsLimit,
-        );
-        if (detectedLimit !== null) {
-          setNewRpcEthGetLogsLimit(String(detectedLimit));
-        }
-        return true;
-      } else {
-        setCreateRpcTestStatus("failed");
-        setCreateRpcTestError(result.message);
-        return false;
-      }
-    } catch (err) {
-      setCreateRpcTestStatus("failed");
-      setCreateRpcTestError(
-        err instanceof Error ? err.message : "RPC validation failed",
-      );
-      return false;
-    }
-  };
-
-  const handleCreateContinue = async () => {
-    if (createRpcTestStatus() === "testing") return;
-    if (await runCreateRpcTest()) {
-      setCreateStep(2);
-    }
-  };
-
-  const handleCreateRpc = async (e: SubmitEvent) => {
-    e.preventDefault();
-    const token = auth.token;
-    const app = applicationId();
-    const env = environment.selectedEnvironmentId();
-    const providerId = newRpcProviderId();
-    const chain = selectedChainForRpc();
-    const supportsGetLogs = newRpcCapabilities().has("GetLogs");
-    const ethGetLogsLimit = supportsGetLogs
-      ? parsePositiveInteger(newRpcEthGetLogsLimit())
-      : null;
-    if (
-      !token ||
-      !app ||
-      !env ||
-      !providerId ||
-      !chain ||
-      (supportsGetLogs && !ethGetLogsLimit)
-    )
-      return;
-
-    const address = newRpcAddress().trim();
-    if (!isValidRpcAddress(address)) {
-      setCreateRpcError(addressHint);
-      newRpcAddressInput.setCustomValidity(addressHint);
-      newRpcAddressInput.reportValidity();
-      return;
-    }
-
-    if (
-      createRpcTestStatus() === "untested" ||
-      createRpcTestStatus() === "testing"
-    ) {
-      return;
-    }
-    if (createRpcTestStatus() === "failed" && !createRpcSaveConfirm()) {
-      setCreateRpcSaveConfirm(true);
-      return;
-    }
-
-    const chainRpcs = getChainRpcs(chain, env);
-    const maxOrder = chainRpcs.reduce(
-      (max, rpc) => Math.max(max, rpc.order),
-      -1,
-    );
-    const order = maxOrder + 1;
-
-    setCreateRpcError(null);
-    setCreateRpcLoading(true);
-    try {
-      const response = await fetch(`/api/Applications/${app}/Rpcs`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          environmentId: env,
-          chain,
-          address,
-          providerId,
-          capabilities: Array.from(newRpcCapabilities()),
-          ethGetLogsLimit,
-          order,
-        }),
+      await apiRequest(token, "PUT", `/api/Applications/${applicationId}/Rpcs/Order`, {
+        body: { environmentId, chain, rpcIds: reordered.map((rpc) => rpc.id) },
+        fallbackError: "Failed to reorder RPCs",
       });
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, "Failed to create RPC"),
-        );
-      }
-      await applicationData.refreshRpcs();
-      await referenceData.refreshRpcProviders();
-      setCreateRpcModalOpen(false);
-      setNewRpcAddress("");
-      setNewRpcCapabilities(new Set<RpcCapability>());
-      setNewRpcEthGetLogsLimit("");
-      setActiveChain(chain);
-    } catch (err) {
-      setCreateRpcError(
-        err instanceof Error ? err.message : "Failed to create RPC",
-      );
-    } finally {
-      setCreateRpcLoading(false);
-    }
-  };
-
-  const handleEditRpc = async (e: SubmitEvent) => {
-    e.preventDefault();
-    const token = auth.token;
-    const app = applicationId();
-    const rpc = rpcToEdit();
-    const supportsGetLogs = editRpcCapabilities().has("GetLogs");
-    const ethGetLogsLimit = supportsGetLogs
-      ? parsePositiveInteger(editRpcEthGetLogsLimit())
-      : null;
-    if (!token || !app || !rpc || (supportsGetLogs && !ethGetLogsLimit)) return;
-
-    if (
-      editRpcTestStatus() === "untested" ||
-      editRpcTestStatus() === "testing"
-    ) {
-      return;
-    }
-    if (editRpcTestStatus() === "failed" && !editRpcSaveConfirm()) {
-      setEditRpcSaveConfirm(true);
-      return;
-    }
-
-    setEditRpcError(null);
-    setEditRpcLoading(true);
-    try {
-      const response = await fetch(
-        `/api/Applications/${app}/Rpcs/${rpc.id}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            providerId: editRpcProviderId(),
-            capabilities: Array.from(editRpcCapabilities()),
-            ethGetLogsLimit,
-          }),
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, "Failed to update RPC"),
-        );
-      }
-      await applicationData.refreshRpcs();
-      await referenceData.refreshRpcProviders();
-      setRpcToEdit(null);
-    } catch (err) {
-      setEditRpcError(
-        err instanceof Error ? err.message : "Failed to update RPC",
-      );
-    } finally {
-      setEditRpcLoading(false);
-    }
-  };
-
-  const handleDeleteRpc = async () => {
-    const token = auth.token;
-    const app = applicationId();
-    const rpc = rpcToDelete();
-    if (!token || !app || !rpc) return;
-
-    setDeleteRpcError(null);
-    setDeleteRpcLoading(true);
-    try {
-      const response = await fetch(`/api/Applications/${app}/Rpcs/${rpc.id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, "Failed to delete RPC"),
-        );
-      }
-      setRpcToDelete(null);
-      await applicationData.refreshRpcs();
-      await referenceData.refreshRpcProviders();
-    } catch (err) {
-      setDeleteRpcError(
-        err instanceof Error ? err.message : "Failed to delete RPC",
-      );
-    } finally {
-      setDeleteRpcLoading(false);
-    }
-  };
-
-  const handleReorder = async (fromIndex: number, toIndex: number) => {
-    const token = auth.token;
-    const app = applicationId();
-    const env = environment.selectedEnvironmentId();
-    const chain = activeChain();
-    if (!token || !app || !env || !chain) return;
-
-    const items = activeChainRpcs();
-    if (
-      fromIndex < 0 ||
-      fromIndex >= items.length ||
-      toIndex < 0 ||
-      toIndex > items.length ||
-      fromIndex === toIndex ||
-      fromIndex + 1 === toIndex
-    ) {
-      return;
-    }
-
-    const item = items[fromIndex];
-    const without = items.filter((_, i) => i !== fromIndex);
-    let adjustedTo = toIndex;
-    if (fromIndex < toIndex) {
-      adjustedTo = toIndex - 1;
-    }
-    const reordered = [
-      ...without.slice(0, adjustedTo),
-      item,
-      ...without.slice(adjustedTo),
-    ];
-    const rpcIds = reordered.map((rpc) => rpc.id);
-
-    setOrderUpdateLoading(true);
-    try {
-      const response = await fetch(`/api/Applications/${app}/Rpcs/Order`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          environmentId: env,
-          chain,
-          rpcIds,
-        }),
-      });
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, "Failed to reorder RPCs"),
-        );
-      }
       await applicationData.refreshRpcs();
     } catch (err) {
-      setChainMutationError(
-        err instanceof Error ? err.message : "Failed to reorder RPCs",
-      );
+      setPageError(errorMessage(err, "Failed to reorder RPCs"));
     } finally {
-      setOrderUpdateLoading(false);
+      setReordering(false);
       setDragRpcId(null);
       setDragOverIndex(null);
     }
   };
 
-  // The RPC in the tag dialog, kept in sync with refreshed RPC data.
-  const taggedRpc = createMemo(() => {
-    const rpc = rpcToTag();
-    if (!rpc) return null;
-    return rpcs().find((item) => item.id === rpc.id) ?? rpc;
-  });
+  // ---------- modals ----------
 
-  const closeTagModal = () => {
-    if (!tagMutationTagId()) setRpcToTag(null);
-  };
+  const [createOpen, setCreateOpen] = createSignal(false);
 
-  const toggleManualTag = async (tag: ApplicationRpcTag, assign: boolean) => {
+  const [rpcToDelete, setRpcToDelete] = createSignal<ApplicationRpc | null>(null);
+  const [deleteLoading, setDeleteLoading] = createSignal(false);
+  const [deleteError, setDeleteError] = createSignal<string | null>(null);
+
+  const deleteRpc = async () => {
     const token = auth.token;
-    const app = applicationId();
-    const rpc = taggedRpc();
-    if (!token || !app || !rpc) return;
-
-    setTagMutationError(null);
-    setTagMutationTagId(tag.id);
+    const rpc = rpcToDelete();
+    if (!token || !rpc) return;
+    setDeleteLoading(true);
+    setDeleteError(null);
     try {
-      const response = await fetch(
-        `/api/Applications/${app}/Tags/${tag.id}/Rpcs/${rpc.id}`,
-        {
-          method: assign ? "PUT" : "DELETE",
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(
-            response,
-            assign ? "Failed to assign tag" : "Failed to remove tag",
-          ),
-        );
-      }
+      await apiRequest(token, "DELETE", `/api/Applications/${params.applicationId}/Rpcs/${rpc.id}`, {
+        fallbackError: "Failed to delete RPC",
+      });
+      setRpcToDelete(null);
       await applicationData.refreshRpcs();
+      await referenceData.refreshRpcProviders();
     } catch (err) {
-      setTagMutationError(
-        err instanceof Error ? err.message : "Failed to update tag",
-      );
+      setDeleteError(errorMessage(err, "Failed to delete RPC"));
     } finally {
-      setTagMutationTagId(null);
+      setDeleteLoading(false);
     }
   };
 
-  const getProviderName = (providerId: string) => {
-    const provider = providers().find((p) => p.id === providerId);
-    return provider?.name ?? "Unknown";
+  const [chainToDisable, setChainToDisable] = createSignal<string | null>(null);
+  const [disableLoading, setDisableLoading] = createSignal(false);
+  const [disableError, setDisableError] = createSignal<string | null>(null);
+
+  const disableChain = async (chain: string) => {
+    const environmentId = environment.selectedEnvironmentId();
+    if (!environmentId) return;
+    setDisableLoading(true);
+    setDisableError(null);
+    try {
+      await applicationData.removeEnvironmentChain(environmentId, chain);
+      setChainToDisable(null);
+    } catch (err) {
+      const message = errorMessage(err, "Failed to disable chain");
+      if (chainToDisable()) setDisableError(message);
+      else setPageError(message);
+    } finally {
+      setDisableLoading(false);
+    }
   };
+
+  const requestDisableChain = (chain: string) => {
+    if ((rpcCounts().get(chain) ?? 0) > 0) {
+      setDisableError(null);
+      setChainToDisable(chain);
+    } else {
+      void disableChain(chain);
+    }
+  };
+
+  const addChains = async (chainsToAdd: string[]) => {
+    const environmentId = environment.selectedEnvironmentId();
+    if (!environmentId) return;
+    for (const chain of chainsToAdd) await applicationData.addEnvironmentChain(environmentId, chain);
+    if (chainsToAdd[0]) selectChain(chainsToAdd[0]);
+  };
+
+  // ---------- render ----------
+
+  // Refreshes of empty lists report "pending" again, so only the first load shows the spinner.
+  const [loadedApplicationId, setLoadedApplicationId] = createSignal<string | null>(null);
+  const pending = () =>
+    referenceData.chains.state() === "pending" ||
+    applicationData.rpcs.state() === "pending" ||
+    applicationData.publicRpcs.state() === "pending";
+  createEffect(() => {
+    if (!pending()) setLoadedApplicationId(params.applicationId ?? null);
+  });
+  const loading = () => loadedApplicationId() !== (params.applicationId ?? null) && pending();
+
+  const loadError = () => referenceData.chains.error() ?? applicationData.rpcs.error();
+
+  const [publicExpanded, setPublicExpanded] = createSignal(false);
+
+  const filterButton = (active: boolean) =>
+    `inline-flex h-8 items-center gap-2 border px-3 text-[0.65rem] font-bold uppercase tracking-wider transition-colors ${
+      active
+        ? "border-b-accent/40 bg-b-accent/10 text-b-ink"
+        : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
+    }`;
 
   return (
     <>
-      <div class="flex min-h-0 flex-1 flex-col gap-6">
-        <section class="flex min-h-0 flex-1 flex-col border border-b-border bg-b-field overflow-hidden">
-          <div class="border-b border-b-border bg-b-paper/30 px-6 py-4">
-            <div class="flex items-center gap-3">
-              <div class="flex size-10 items-center justify-center border border-b-accent/30 bg-b-accent/10">
-                <RpcIcon class="size-5 text-b-accent" />
-              </div>
-              <div>
-                <h2 class="font-['Anton',sans-serif] text-xl uppercase tracking-wide text-b-ink">
-                  RPCs
-                </h2>
-                <p class="text-xs font-bold uppercase tracking-widest text-b-ink/50">
-                  Configure RPC endpoints per environment
-                </p>
-              </div>
-            </div>
+      <Show when={loadError()}>
+        {(error) => (
+          <p class="mb-4 border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs font-bold uppercase text-red-400">
+            {error().message}
+          </p>
+        )}
+      </Show>
+
+      <Show
+        when={!loading()}
+        fallback={
+          <div class="flex flex-1 items-center justify-center gap-3 py-24 text-xs font-bold uppercase tracking-widest text-b-ink/70">
+            <LoadingSpinner class="size-5" /> Loading chains and RPCs…
           </div>
-
-          <div class="flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
-            <Show
-              when={
-                allChainsState() === "pending" ||
-                rpcsState() === "pending" ||
-                publicRpcsState() === "pending"
-              }
-            >
-              <div class="flex flex-col items-center justify-center gap-4 py-16">
-                <LoadingSpinner class="size-8" />
-                <p class="text-sm font-bold uppercase tracking-widest text-b-ink/80">
-                  Loading chains and RPCs…
-                </p>
-              </div>
-            </Show>
-
-            <Show
-              when={
-                allChainsState() === "refreshing" ||
-                rpcsState() === "refreshing" ||
-                publicRpcsState() === "refreshing"
-              }
-            >
-              <div class="flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-b-ink/80">
-                <LoadingSpinner class="size-4" />
-                Updating…
-              </div>
-            </Show>
-
-            <Show when={allChainsError()}>
-              <div class="mx-auto max-w-md">
-                <p class="border-4 border-red-500/50 bg-red-500/10 px-4 py-4 text-center text-xs font-bold uppercase leading-snug text-red-400">
-                  {allChainsError()!.message}
-                </p>
-              </div>
-            </Show>
-
-            <Show when={rpcsError()}>
-              <div class="mx-auto max-w-md">
-                <p class="border-4 border-red-500/50 bg-red-500/10 px-4 py-4 text-center text-xs font-bold uppercase leading-snug text-red-400">
-                  {rpcsError()!.message}
-                </p>
-              </div>
-            </Show>
-
-            <Show when={chainMutationError()}>
-              <div class="mx-auto max-w-md">
-                <p class="border-4 border-red-500/50 bg-red-500/10 px-4 py-4 text-center text-xs font-bold uppercase leading-snug text-red-400">
-                  {chainMutationError()}
-                </p>
-              </div>
-            </Show>
-
-            <Show
-              when={
-                !allChainsError() &&
-                !rpcsError() &&
-                environment.environmentsState() === "ready" &&
-                environment.environments().length === 0
-              }
-            >
-              <div class="flex flex-col items-center justify-center gap-3 py-8 border border-b-border/50 bg-b-paper/20">
-                <EmptyStateIcon class="size-10 text-b-ink/20" />
-                <p class="text-sm font-semibold uppercase tracking-wider text-b-ink/50">
-                  Add an environment before configuring RPCs.
-                </p>
-              </div>
-            </Show>
-
-            <Show
-              when={
-                !allChainsError() &&
-                !rpcsError() &&
-                environment.environments().length > 0 &&
-                (allChainsState() === "ready" ||
-                  allChainsState() === "refreshing") &&
-                (rpcsState() === "ready" || rpcsState() === "refreshing") &&
-                (publicRpcsState() === "ready" ||
-                  publicRpcsState() === "refreshing")
-              }
-            >
-              <div class="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-6 flex-1 min-h-0 overflow-hidden">
-                <aside class="flex max-h-[min(22rem,52vh)] min-h-0 flex-col overflow-hidden border border-b-border bg-b-field lg:max-h-none lg:w-72 lg:shrink-0">
-                  <div class="shrink-0 space-y-3 border-b border-b-border p-4">
-                    <div class="flex items-center justify-between gap-2">
-                      <p class="text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-                        <Show when={isAddingChains()} fallback="Chains">
-                          Add Chains
-                        </Show>
-                      </p>
-                      <span class="tabular-nums text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/45">
-                        <Show
-                          when={isAddingChains()}
-                          fallback={`${filteredChains().length}/${availableChains().length}`}
-                        >
-                          {chainsToAdd().size}/{filteredInactiveChains().length}
-                        </Show>
-                      </span>
-                    </div>
-                    <Show when={!isAddingChains() && failingChains().size > 0}>
-                      <button
-                        type="button"
-                        onClick={() => setFilterFailingOnly(!filterFailingOnly())}
-                        aria-pressed={filterFailingOnly()}
-                        class={`inline-flex w-full items-center justify-center gap-2 border px-3 py-2 text-left text-xs font-bold uppercase tracking-wider transition-all duration-200 ${
-                          filterFailingOnly()
-                            ? highestFailureSeverity() === "Red"
-                              ? "border-red-500/40 bg-red-500/10 text-red-400 hover:border-red-500/60 hover:bg-red-500/20 hover:text-red-300"
-                              : "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:border-amber-500/60 hover:bg-amber-500/20 hover:text-amber-200"
-                            : "border-b-border bg-b-paper/15 text-b-ink/60 hover:border-b-border-hover hover:bg-b-paper/30 hover:text-b-ink"
-                        }`}
-                      >
-                        <WarningIcon
-                          class={`size-3.5 ${
-                            highestFailureSeverity() === "Red"
-                              ? "text-red-400"
-                              : "text-amber-300"
-                          }`}
-                        />
-                        <span>Failing checks</span>
-                        <span class="tabular-nums">({failingChains().size})</span>
-                      </button>
-                    </Show>
-                    <div class="relative">
-                      <input
-                        type="text"
-                        value={filterText()}
-                        onInput={(e) => setFilterText(e.currentTarget.value)}
-                        placeholder="Filter chains..."
-                        class="h-10 w-full border border-b-border bg-b-paper px-3 pr-10 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                      />
-                      <div class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-                        <SearchIcon class="size-4 text-b-ink/30" />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 [scrollbar-gutter:stable]">
-                    <Show
-                      when={!isAddingChains()}
-                      fallback={
-                        <button
-                          type="button"
-                          onClick={cancelAddChains}
-                          disabled={chainMutationLoading()}
-                          class="mb-1 flex w-full items-center justify-center gap-2 border border-dashed border-b-border/50 bg-b-paper/10 px-3 py-2.5 text-left transition-all duration-150 hover:border-red-500/50 hover:bg-red-500/10"
-                        >
-                          <span class="text-xs font-bold uppercase tracking-wider text-b-ink/70">
-                            Cancel
-                          </span>
-                        </button>
-                      }
-                    >
-                      <button
-                        type="button"
-                        onClick={toggleAddChainsMode}
-                        disabled={
-                          chainMutationLoading() || inactiveChains().length === 0
-                        }
-                        class="mb-1 flex w-full items-center justify-center gap-2 border border-dashed border-b-border/50 bg-b-paper/10 px-3 py-2.5 text-left transition-all duration-150 hover:border-b-accent/50 hover:bg-b-accent/5 disabled:opacity-40"
-                      >
-                        <PlusIcon class="size-4 text-b-accent" />
-                        <span class="text-xs font-bold uppercase tracking-wider text-b-accent">
-                          Add Chain
-                        </span>
-                      </button>
-                    </Show>
-
-                    <Show when={!isAddingChains()}>
-                      <For each={filteredChains()}>
-                        {(chain) => {
-                          const isActive = () => activeChain() === chain;
-                          const failureSeverity = () => failingChains().get(chain);
-                          return (
-                            <div
-                              role="button"
-                              tabindex="0"
-                              onClick={() => setActiveChain(chain)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  setActiveChain(chain);
-                                }
-                              }}
-                              class={`group mb-1 flex w-full cursor-pointer items-center justify-between border px-3 py-2.5 text-left transition-all duration-150 last:mb-0 ${
-                                isActive()
-                                  ? "border-b-accent bg-b-accent/10 text-b-ink shadow-[inset_2px_0_0_0_var(--color-b-accent)]"
-                                  : "border-transparent bg-b-paper/15 text-b-ink/85 hover:border-b-border-hover hover:bg-b-paper/35"
-                              } ${
-                                failureSeverity() === "Red"
-                                  ? isActive()
-                                    ? "bg-red-500/15"
-                                    : "border-red-500/30 bg-red-500/10 hover:border-red-500/50 hover:bg-red-500/20"
-                                  : failureSeverity() === "Yellow"
-                                    ? isActive()
-                                      ? "bg-amber-500/15"
-                                      : "border-amber-500/30 bg-amber-500/10 hover:border-amber-500/50 hover:bg-amber-500/20"
-                                  : ""
-                              }`}
-                            >
-                              <span class="min-w-0 truncate font-['Anton',sans-serif] text-base tracking-wide">
-                                {chain}
-                              </span>
-                              <div class="ml-2 flex shrink-0 items-center gap-2">
-                                <Show when={failureSeverity()}>
-                                  <WarningIcon
-                                    class={`size-4 ${
-                                      failureSeverity() === "Red"
-                                        ? "text-red-400"
-                                        : "text-amber-300"
-                                    }`}
-                                  />
-                                </Show>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleDisableChain(chain);
-                                  }}
-                                  disabled={
-                                    chainMutationLoading() ||
-                                    createRpcLoading() ||
-                                    deleteRpcLoading() ||
-                                    editRpcLoading()
-                                  }
-                                  class="shrink-0 opacity-0 transition-opacity duration-150 hover:text-red-400 group-hover:opacity-100 focus:opacity-100 disabled:opacity-30"
-                                  title={`Disable ${chain}`}
-                                >
-                                  <TrashIcon class="size-4" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        }}
-                      </For>
-                    </Show>
-
-                    <Show when={isAddingChains()}>
-                      <Show
-                        when={filteredInactiveChains().length > 0}
-                        fallback={
-                          <div class="border border-dashed border-b-border/50 bg-b-paper/10 px-3 py-4 text-center">
-                            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-                              No available chains to add
-                            </p>
-                          </div>
-                        }
-                      >
-                        <For each={filteredInactiveChains()}>
-                          {(chain) => {
-                            const isSelected = () => chainsToAdd().has(chain);
-                            return (
-                              <div
-                                role="button"
-                                tabindex="0"
-                                onClick={() => toggleChainSelection(chain)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    toggleChainSelection(chain);
-                                  }
-                                }}
-                                class={`group mb-1 flex w-full cursor-pointer items-center gap-3 border px-3 py-2.5 text-left transition-all duration-150 last:mb-0 ${
-                                  isSelected()
-                                    ? "border-b-accent bg-b-accent/10 text-b-ink shadow-[inset_2px_0_0_0_var(--color-b-accent)]"
-                                    : "border-transparent bg-b-paper/15 text-b-ink/85 hover:border-b-border-hover hover:bg-b-paper/35"
-                                }`}
-                              >
-                                <div
-                                  class={`flex size-4 shrink-0 items-center justify-center border transition-all duration-150 ${
-                                    isSelected()
-                                      ? "border-b-accent bg-b-accent"
-                                      : "border-b-border bg-b-paper"
-                                  }`}
-                                >
-                                  <Show when={isSelected()}>
-                                    <CheckmarkIcon class="size-3 text-b-paper" />
-                                  </Show>
-                                </div>
-                                <span class="min-w-0 truncate font-['Anton',sans-serif] text-base tracking-wide">
-                                  {chain}
-                                </span>
-                              </div>
-                            );
-                          }}
-                        </For>
-                      </Show>
-                    </Show>
-                  </div>
-
-                  <Show when={isAddingChains()}>
-                    <div class="shrink-0 border-t border-b-border p-2">
-                      <button
-                        type="button"
-                        onClick={handleAddChains}
-                        disabled={
-                          chainMutationLoading() || chainsToAdd().size === 0
-                        }
-                        class="flex w-full items-center justify-center gap-2 border border-b-accent bg-b-accent px-3 py-2.5 text-left transition-all duration-150 disabled:opacity-40"
-                      >
-                        <Show when={chainMutationLoading()}>
-                          <LoadingSpinner class="size-3.5 text-b-paper" />
-                        </Show>
-                        <span class="text-xs font-bold uppercase tracking-wider text-b-paper">
-                          {chainMutationLoading()
-                            ? "Adding…"
-                            : `Add Selected (${chainsToAdd().size})`}
-                        </span>
-                      </button>
-                    </div>
-                  </Show>
-                </aside>
-
-                <section class="flex min-h-[min(24rem,55vh)] min-w-0 flex-1 flex-col overflow-hidden border border-b-border bg-b-field lg:min-h-0">
-                  <Show
-                    when={activeChain()}
-                    fallback={
-                      <div class="flex flex-1 flex-col items-center justify-center gap-3 p-10">
-                        <Show
-                          when={availableChains().length > 0}
-                          fallback={
-                            <>
-                              <LightningIcon class="size-10 text-b-ink/20" />
-                              <p class="text-center text-sm font-semibold uppercase tracking-wider text-b-ink/50">
-                                No chains added for this environment.
-                              </p>
-                              <button
-                                type="button"
-                                onClick={toggleAddChainsMode}
-                                disabled={
-                                  chainMutationLoading() ||
-                                  inactiveChains().length === 0
-                                }
-                                class="btn btn-md btn-interactive btn-disabled btn-primary"
-                              >
-                                <PlusIcon class="size-4" />
-                                Add Chain
-                              </button>
-                            </>
-                          }
-                        >
-                          <Show
-                            when={filteredChains().length > 0}
-                            fallback={
-                              <>
-                                <Show
-                                  when={filterFailingOnly()}
-                                  fallback={
-                                    <>
-                                      <SearchIcon class="size-10 text-b-ink/20" />
-                                      <p class="text-center text-sm font-semibold uppercase tracking-wider text-b-ink/50">
-                                        No chains match your filter.
-                                      </p>
-                                    </>
-                                  }
-                                >
-                                  <>
-                                    <WarningIcon
-                                      class={`size-10 ${
-                                        highestFailureSeverity() === "Red"
-                                          ? "text-red-400/30"
-                                          : "text-amber-300/30"
-                                      }`}
-                                    />
-                                    <p class="text-center text-sm font-semibold uppercase tracking-wider text-b-ink/50">
-                                      No failing chains match your filter.
-                                    </p>
-                                    <button
-                                      type="button"
-                                      onClick={() => setFilterFailingOnly(false)}
-                                      class="btn btn-sm btn-interactive btn-secondary"
-                                    >
-                                      Clear check filter
-                                    </button>
-                                  </>
-                                </Show>
-                              </>
-                            }
-                          >
-                            <>
-                              <EmptyStateIcon class="size-10 text-b-ink/20" />
-                              <p class="text-center text-xs font-semibold uppercase tracking-wider text-b-ink/45">
-                                Select a chain from the list
-                              </p>
-                            </>
-                          </Show>
-                        </Show>
-                      </div>
-                    }
-                  >
-                    <div class="flex min-h-0 flex-1 flex-col">
-                      <div class="flex shrink-0 flex-col gap-3 border-b border-b-border p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div class="min-w-0">
-                          <h2 class="flex items-center gap-2 truncate font-['Anton',sans-serif] text-2xl tracking-wide text-b-ink">
-                            {activeChain()}
-                          </h2>
-                          <p class="mt-1 text-[0.65rem] font-bold tracking-widest text-b-ink/45">
-                            {activeChainRpcs().length} RPC
-                            {activeChainRpcs().length !== 1 ? "s" : ""} ·{" "}
-                            {selectedEnvironment()?.name}
-                          </p>
-                          <Show when={checkFailuresByChain().get(activeChain()!)}>
-                            {(failures) => (
-                              <div class="mt-3 flex flex-col gap-1.5">
-                                <For each={failures()}>
-                                  {(failure) => (
-                                    <div class="flex flex-wrap items-center gap-2">
-                                      <CheckSeverityBadge
-                                        severity={failure.check.severity}
-                                      />
-                                      <span class="text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
-                                        {failure.unmetRequirements
-                                          .map((requirement) =>
-                                            describeUnmetRequirement(
-                                              requirement.tagId,
-                                              requirement.minCount,
-                                              requirement.count,
-                                            ),
-                                          )
-                                          .join(" · ")}
-                                      </span>
-                                    </div>
-                                  )}
-                                </For>
-                              </div>
-                            )}
-                          </Show>
-                        </div>
-                        <div class="flex shrink-0 flex-col self-start sm:self-center">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const ch = activeChain();
-                              if (ch) openCreateRpcModal(ch);
-                            }}
-                            disabled={
-                              providersState() === "pending" ||
-                              createRpcLoading() ||
-                              deleteRpcLoading() ||
-                              editRpcLoading() ||
-                              !selectedEnvironment()
-                            }
-                            class="btn btn-sm btn-interactive btn-disabled btn-primary"
-                          >
-                            <PlusIcon class="size-4" />
-                            Add RPC
-                          </button>
-                        </div>
-                      </div>
-
-                      <div
-                        class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
-                        onDragOver={(e) => {
-                          if (!dragRpcId()) return;
-
-                          e.preventDefault();
-                          if (e.dataTransfer) {
-                            e.dataTransfer.dropEffect = "move";
-                          }
-
-                          const items = Array.from(
-                            e.currentTarget.querySelectorAll<HTMLElement>(
-                              "[data-rpc-sort-item]",
-                            ),
-                          );
-                          const overIndex = items.findIndex((item) => {
-                            const rect = item.getBoundingClientRect();
-                            return e.clientY < rect.top + rect.height / 2;
-                          });
-                          setDragOverIndex(
-                            overIndex === -1 ? items.length : overIndex,
-                          );
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const draggedId = dragRpcId();
-                          const toIndex = dragOverIndex();
-                          if (!draggedId || toIndex === null) return;
-
-                          const fromIndex = activeChainRpcs().findIndex(
-                            (rpc) => rpc.id === draggedId,
-                          );
-                          if (fromIndex === -1) return;
-
-                          void handleReorder(fromIndex, toIndex);
-                        }}
-                      >
-                        <Show when={activeChainRpcs().length > 0 || activePublicRpcs().length > 0}>
-                          <div class="flex flex-col gap-3">
-                            <For each={activeChainRpcs()}>
-                              {(rpc, index) => (
-                                <>
-                                  <Show when={dragOverIndex() === index()}>
-                                    <div class="h-0.5 bg-b-accent" />
-                                  </Show>
-                                  <div
-                                    data-rpc-sort-item
-                                    draggable="true"
-                                    onDragStart={(e) => {
-                                      e.dataTransfer?.setData(
-                                        "text/plain",
-                                        rpc.id,
-                                      );
-                                      if (e.dataTransfer) {
-                                        e.dataTransfer.effectAllowed = "move";
-                                      }
-                                      setDragRpcId(rpc.id);
-                                    }}
-                                    onDragEnd={() => {
-                                      setDragRpcId(null);
-                                      setDragOverIndex(null);
-                                    }}
-                                    class={`flex cursor-move flex-col gap-3 border border-b-border bg-b-paper/20 p-4 transition-colors hover:border-b-border-hover ${
-                                      dragRpcId() === rpc.id
-                                        ? "opacity-40"
-                                        : ""
-                                    } ${orderUpdateLoading() ? "pointer-events-none opacity-60" : ""}`}
-                                  >
-                                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                                      <div class="min-w-0 flex-1">
-                                        <div class="flex flex-wrap items-center gap-2">
-                                          <span class="font-mono text-xs font-bold text-b-accent">
-                                            #{index() + 1}
-                                          </span>
-                                          <span class="inline-flex items-center gap-1 text-xs font-semibold tracking-wider text-b-ink/50">
-                                            <ProviderIcon class="size-3.5" />
-                                            {getProviderName(rpc.providerId)}
-                                          </span>
-                                        </div>
-                                        <div class="mt-3 flex items-center gap-2">
-                                          <code class="break-all font-mono text-xs font-semibold text-b-ink/80">
-                                            {rpc.address}
-                                          </code>
-                                          <CopyEndpointButton address={rpc.address} />
-                                        </div>
-                                        <Show when={rpc.ethGetLogsLimit}>
-                                          {(limit) => (
-                                            <p class="mt-2 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/40">
-                                              eth_getLogs: {limit().toLocaleString()} blocks
-                                            </p>
-                                          )}
-                                        </Show>
-                                        <Show
-                                          when={
-                                            rpc.tagIds.length > 0 ||
-                                            rpc.invalidTagIds.length > 0
-                                          }
-                                        >
-                                          <div class="mt-3 flex flex-wrap items-center gap-1.5">
-                                            <For each={rpcTags(rpc)}>
-                                              {(tag) => <RpcTagChip tag={tag} />}
-                                            </For>
-                                            <For each={rpcInvalidTags(rpc)}>
-                                              {(tag) => (
-                                                <RpcTagChip
-                                                  tag={tag}
-                                                  invalid
-                                                  title={`Assigned, but fails: ${failingTagRuleNames(
-                                                    tag,
-                                                    rpc,
-                                                  ).join(", ")}`}
-                                                />
-                                              )}
-                                            </For>
-                                          </div>
-                                        </Show>
-                                        <Show when={rpc.capabilities.length > 0}>
-                                          <div class="mt-3 flex flex-wrap items-center gap-1.5">
-                                            <For
-                                              each={allRpcCapabilities.filter(
-                                                (capability) =>
-                                                  rpc.capabilities.includes(
-                                                    capability,
-                                                  ),
-                                              )}
-                                            >
-                                              {(capability) => (
-                                                <span
-                                                  class={`inline-flex items-center border px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wider ${rpcCapabilityStyle(capability)}`}
-                                                >
-                                                  {formatRpcCapability(capability)}
-                                                </span>
-                                              )}
-                                            </For>
-                                          </div>
-                                        </Show>
-                                      </div>
-                                      <div class="flex shrink-0 items-center gap-2">
-                                        <Show when={manualTags().length > 0}>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setTagMutationError(null);
-                                              setRpcToTag(rpc);
-                                            }}
-                                            disabled={
-                                              createRpcLoading() ||
-                                              deleteRpcLoading() ||
-                                              editRpcLoading() ||
-                                              orderUpdateLoading()
-                                            }
-                                            class="btn btn-sm btn-interactive btn-disabled btn-secondary"
-                                            title="Manual tags"
-                                          >
-                                            <TagIcon class="size-4" />
-                                          </button>
-                                        </Show>
-                                        <button
-                                          type="button"
-                                          onClick={() => openEditRpcModal(rpc)}
-                                          disabled={
-                                            createRpcLoading() ||
-                                            deleteRpcLoading() ||
-                                            editRpcLoading() ||
-                                            orderUpdateLoading()
-                                          }
-                                          class="btn btn-sm btn-interactive btn-disabled btn-secondary"
-                                          title="Edit RPC"
-                                        >
-                                          <PencilIcon class="size-4" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setDeleteRpcError(null);
-                                            setRpcToDelete(rpc);
-                                          }}
-                                          disabled={
-                                            createRpcLoading() ||
-                                            deleteRpcLoading() ||
-                                            editRpcLoading() ||
-                                            orderUpdateLoading()
-                                          }
-                                          class="btn btn-sm btn-interactive btn-disabled btn-danger"
-                                          title="Delete RPC"
-                                        >
-                                          <TrashIcon class="size-4" />
-                                        </button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </>
-                              )}
-                            </For>
-                            <Show when={dragOverIndex() === activeChainRpcs().length}>
-                              <div class="h-0.5 bg-b-accent" />
-                            </Show>
-
-                            <Show when={activePublicRpcs().length > 0}>
-                              <div class="border border-b-border bg-b-paper/20 transition-colors hover:border-b-border-hover">
-                                <button
-                                  type="button"
-                                  onClick={toggleActivePublicRpcGroup}
-                                  class="flex w-full items-center justify-between gap-3 p-4 text-left"
-                                  aria-expanded={isActivePublicRpcGroupExpanded()}
-                                >
-                                  <div class="min-w-0 flex-1">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                      <span class="inline-flex items-center border px-2 py-0.5 text-xs font-bold tracking-wider text-b-accent border-b-accent/30 bg-b-accent/10">
-                                        Public
-                                      </span>
-                                      <span class="text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-                                        {activePublicRpcs().length} node
-                                        {activePublicRpcs().length === 1
-                                          ? ""
-                                          : "s"}
-                                      </span>
-                                    </div>
-                                    <p class="mt-2 text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                                      Discovered public RPC endpoints
-                                    </p>
-                                  </div>
-                                  <ChevronDownIcon
-                                    class={`size-4 shrink-0 text-b-ink/50 transition-transform ${
-                                      isActivePublicRpcGroupExpanded()
-                                        ? "rotate-180"
-                                        : ""
-                                    }`}
-                                  />
-                                </button>
-                                <Show when={isActivePublicRpcGroupExpanded()}>
-                                  <div class="border-t border-b-border/60 px-4 pb-4">
-                                    <div class="flex flex-col gap-2 pt-3">
-                                      <For each={activePublicRpcs()}>
-                                        {(rpc) => (
-                                          <div class="border border-b-border/60 bg-b-field/40 px-3 py-3">
-                                            <div class="flex items-center gap-2">
-                                              <code class="break-all font-mono text-xs font-semibold text-b-ink/80">
-                                                {rpc.address}
-                                              </code>
-                                              <CopyEndpointButton address={rpc.address} />
-                                            </div>
-                                          </div>
-                                        )}
-                                      </For>
-                                    </div>
-                                  </div>
-                                </Show>
-                              </div>
-                            </Show>
-                          </div>
-                        </Show>
-
-                        <Show when={activeChainRpcs().length === 0 && activePublicRpcs().length === 0}>
-                          <div class="flex flex-col items-center justify-center gap-3 border border-b-border/50 bg-b-field/30 py-12">
-                            <EmptyStateIcon class="size-8 text-b-ink/20" />
-                            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-                              No RPCs configured for this chain
-                            </p>
-                          </div>
-                        </Show>
-                      </div>
-                    </div>
-                  </Show>
-                </section>
-              </div>
-            </Show>
-          </div>
-        </section>
-      </div>
-
-      <Modal
-        open={createRpcModalOpen}
-        onClose={closeCreateRpcModal}
-        wide
-        labelledBy="create-rpc-title"
-        class="relative"
+        }
       >
-        <span class="absolute top-8 right-8 inline-flex items-center border border-b-border/60 bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
-          {selectedChainForRpc()}
-        </span>
-        <h3
-          id="create-rpc-title"
-          class="mb-8 font-['Anton',sans-serif] text-3xl uppercase leading-none tracking-wide text-b-ink"
-        >
-          New RPC
-        </h3>
-
-        <form onSubmit={handleCreateRpc} class="flex flex-col gap-6">
-          <Show
-            when={createStep() === 2}
-            fallback={
-              <>
-                <div class="flex flex-col gap-2">
-                  <label
-                    for="rpc-address"
-                    class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                  >
-                    Address
-                  </label>
-                  <input
-                    ref={newRpcAddressInput}
-                    id="rpc-address"
-                    type="url"
-                    required
-                    readOnly={createRpcTestStatus() === "testing"}
-                    aria-busy={createRpcTestStatus() === "testing"}
-                    value={newRpcAddress()}
-                    onInput={(e) => {
-                      setNewRpcAddress(e.currentTarget.value);
-                      validateRpcAddressInput(e.currentTarget);
-                      if (createRpcError() === addressHint)
-                        setCreateRpcError(null);
-                      setCreateRpcTestStatus("untested");
-                      setCreateRpcTestResult(null);
-                      setCreateRpcTestError(null);
-                      setCreateRpcSaveConfirm(false);
-                      setCreateProviderAutoInferred(false);
-                      setCreateCapabilitiesAutoInferred(false);
-                      setNewRpcEthGetLogsLimit("");
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void handleCreateContinue();
-                      }
-                    }}
-                    class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover read-only:cursor-wait read-only:text-b-ink/50 transition-all duration-200"
-                    placeholder="https://rpc.example.com"
-                    title={addressHint}
-                    autocomplete="off"
-                  />
-                  <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                    {addressHint}
-                  </p>
-                  <ProbeStatusMessages
-                    status={createRpcTestStatus()}
-                    result={createRpcTestResult()}
-                    error={createRpcTestError()}
-                  />
-                </div>
-
-                <Show when={createRpcError()}>
-                  <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                    {createRpcError()}
-                  </p>
-                </Show>
-
-                <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={closeCreateRpcModal}
-                    disabled={createRpcLoading()}
-                    class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleCreateContinue()}
-                    disabled={createRpcTestStatus() === "testing"}
-                    class="btn btn-md btn-interactive btn-disabled btn-primary"
-                  >
-                    <Show when={createRpcTestStatus() === "testing"}>
-                      <LoadingSpinner class="size-3.5 text-b-paper" />
-                    </Show>
-                    {createRpcTestStatus() === "testing"
-                      ? "Validating…"
-                      : "Validate & Continue"}
-                  </button>
-                </div>
-              </>
-            }
-          >
-            <>
-              <div class="flex flex-col gap-2">
-                <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
-                  Address
-                </label>
-                <div class="flex h-11 items-center border border-b-border px-4">
-                  <code class="break-all font-mono text-sm font-semibold text-b-ink/70">
-                    {newRpcAddress()}
-                  </code>
-                </div>
-                <Show when={createRpcTestResult()}>
-                  {(result) => <ProbeSuccessMessage result={result()} />}
-                </Show>
-              </div>
-
-              <RpcStateFields
-                idPrefix="rpc"
-                ethGetLogsLimit={newRpcEthGetLogsLimit()}
-                reportedEthGetLogsLimit={parseProbeEthGetLogsLimit(
-                  createRpcTestResult()?.ethGetLogsLimit ?? null,
-                )}
-                onEthGetLogsLimitChange={setNewRpcEthGetLogsLimit}
-                providerId={newRpcProviderId()}
-                providers={providers()}
-                providersPending={providersState() === "pending"}
-                providersReady={providersState() === "ready"}
-                providersError={providersError()?.message ?? null}
-                providersHref={providersHref()}
-                providerAutoDetected={createProviderAutoInferred()}
-                onProviderChange={(providerId) => {
-                  setNewRpcProviderId(providerId);
-                  setCreateProviderAutoInferred(false);
-                }}
-                onCreateProvider={closeCreateRpcModal}
-                selectedCapabilities={newRpcCapabilities()}
-                reportedCapabilities={
-                  createRpcTestResult()?.capabilities ?? null
-                }
-                capabilityErrors={createRpcTestResult()?.errors ?? null}
-                capabilitiesAutoDetected={
-                  createCapabilitiesAutoInferred()
-                }
-                onCapabilitiesChange={(capabilities) => {
-                  setNewRpcCapabilities(capabilities);
-                  setCreateCapabilitiesAutoInferred(false);
-                }}
-              />
-
-              <Show when={createRpcError()}>
-                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                  {createRpcError()}
-                </p>
-              </Show>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCreateStep(1);
-                    setCreateRpcTestStatus("untested");
-                  }}
-                  disabled={createRpcLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                >
-                  Back
-                </button>
-                <button
-                  type="submit"
-                  disabled={
-                    createRpcLoading() ||
-                    !newRpcProviderId() ||
-                    (newRpcCapabilities().has("GetLogs") &&
-                      parsePositiveInteger(newRpcEthGetLogsLimit()) === null) ||
-                    createRpcTestStatus() === "untested" ||
-                    createRpcTestStatus() === "testing"
-                  }
-                  class={`btn btn-md btn-interactive btn-disabled ${
-                    createRpcTestStatus() === "failed" &&
-                    !createRpcSaveConfirm()
-                      ? "btn-warning"
-                      : createRpcTestStatus() === "failed" &&
-                          createRpcSaveConfirm()
-                        ? "btn-danger"
-                        : "btn-primary"
-                  }`}
-                >
-                  <Show when={createRpcLoading()}>
-                    <LoadingSpinner class="size-3.5 text-b-paper" />
-                  </Show>
-                  {createRpcLoading()
-                    ? "Creating…"
-                    : createRpcTestStatus() === "failed" &&
-                        !createRpcSaveConfirm()
-                      ? "Test Failed - Click to Save Anyway"
-                      : createRpcTestStatus() === "failed" &&
-                          createRpcSaveConfirm()
-                        ? "Confirm Save (Test Failed)"
-                        : "Create RPC"}
-                </button>
-              </div>
-            </>
-          </Show>
-        </form>
-      </Modal>
-
-      <Modal
-        open={() => rpcToEdit() !== null}
-        onClose={closeEditRpcModal}
-        wide
-        labelledBy="edit-rpc-title"
-        class="relative"
-      >
-        <span class="absolute top-8 right-8 inline-flex items-center border border-b-border/60 bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
-          {rpcToEdit()?.chain}
-        </span>
-        <h3
-          id="edit-rpc-title"
-          class="mb-8 font-['Anton',sans-serif] text-3xl uppercase leading-none tracking-wide text-b-ink"
-        >
-          Edit RPC
-        </h3>
-
-        <form onSubmit={handleEditRpc} class="flex flex-col">
-          <div class="flex flex-col gap-6">
-            <div class="flex flex-col gap-2">
-              <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
-                Address
-              </label>
-              <div class="flex h-11 items-center border border-b-border px-4">
-                <code class="break-all font-mono text-sm font-semibold text-b-ink/70">
-                  {rpcToEdit()?.address}
-                </code>
-              </div>
-              <ProbeStatusMessages
-                status={editRpcTestStatus()}
-                result={editRpcTestResult()}
-                error={editRpcTestError()}
-              />
+        <Show
+          when={environment.environments().length > 0}
+          fallback={
+            <div class="flex flex-col items-center justify-center gap-3 border border-b-border bg-b-field py-16">
+              <EmptyStateIcon class="size-10 text-b-ink/20" />
+              <p class="text-sm font-semibold uppercase tracking-wider text-b-ink/50">
+                Add an environment before configuring RPCs.
+              </p>
             </div>
-
-            <RpcStateFields
-              idPrefix="edit-rpc"
-              ethGetLogsLimit={editRpcEthGetLogsLimit()}
-              reportedEthGetLogsLimit={parseProbeEthGetLogsLimit(
-                editRpcTestResult()?.ethGetLogsLimit ?? null,
-              )}
-              onEthGetLogsLimitChange={setEditRpcEthGetLogsLimit}
-              providerId={editRpcProviderId()}
-              providers={providers()}
-              providersPending={providersState() === "pending"}
-              providersReady={providersState() === "ready"}
-              providersError={providersError()?.message ?? null}
-              providersHref={providersHref()}
-              onProviderChange={setEditRpcProviderId}
-              onCreateProvider={closeEditRpcModal}
-              selectedCapabilities={editRpcCapabilities()}
-              reportedCapabilities={editRpcTestResult()?.capabilities ?? null}
-              capabilityErrors={editRpcTestResult()?.errors ?? null}
-              onCapabilitiesChange={setEditRpcCapabilities}
+          }
+        >
+          <div class="flex min-h-0 flex-1 flex-col overflow-hidden border border-b-border bg-b-field lg:flex-row">
+            <ChainSidebar
+              chains={chains()}
+              inactiveChains={inactiveChains()}
+              failing={failing()}
+              rpcCounts={rpcCounts()}
+              activeChain={activeChain()}
+              onSelect={selectChain}
+              onAddChains={addChains}
+              onDisable={requestDisableChain}
+              disabled={disableLoading()}
             />
 
-            <Show when={editRpcError()}>
-              <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {editRpcError()}
-              </p>
-            </Show>
-          </div>
+            <section class="flex min-h-0 min-w-0 flex-1 flex-col">
+              <Show
+                when={activeChain()}
+                fallback={
+                  <div class="flex flex-1 flex-col items-center justify-center gap-3 p-10">
+                    <EmptyStateIcon class="size-10 text-b-ink/20" />
+                    <p class="text-center text-sm font-semibold uppercase tracking-wider text-b-ink/50">
+                      No chains added for {selectedEnvironment()?.name}.
+                    </p>
+                  </div>
+                }
+              >
+                {(chain) => (
+                  <>
+                    <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-b-border px-6 py-4">
+                      <div class="flex items-baseline gap-3">
+                        <h2 class="font-['Anton',sans-serif] text-3xl tracking-wide text-b-ink">
+                          {chain()}
+                        </h2>
+                        <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/40">
+                          {chainRpcs().length} RPC{chainRpcs().length === 1 ? "" : "s"} ·{" "}
+                          {selectedEnvironment()?.name}
+                        </span>
+                        <Show when={applicationData.rpcs.state() === "refreshing" || reordering()}>
+                          <LoadingSpinner class="size-3.5 self-center" />
+                        </Show>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <For each={chainFailures()}>
+                          {(failure) => (
+                            <span
+                              class={`inline-flex items-center gap-2 border px-2.5 py-1.5 text-[0.65rem] font-bold uppercase tracking-wider ${
+                                failure.check.severity === "Red"
+                                  ? "border-red-500/30 bg-red-500/10 text-red-400"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                              }`}
+                              title={`${failure.check.severity} check fails on ${chain()}`}
+                            >
+                              <WarningIcon class="size-3.5" />
+                              <For each={failure.unmetRequirements}>
+                                {(requirement, index) => (
+                                  <>
+                                    <Show when={index() > 0}>
+                                      <span class="opacity-40">·</span>
+                                    </Show>
+                                    {tagsById().get(requirement.tagId)?.name ?? "unknown tag"}
+                                    <span class="opacity-60">
+                                      {requirement.count} / {requirement.minCount}
+                                    </span>
+                                  </>
+                                )}
+                              </For>
+                            </span>
+                          )}
+                        </For>
+                        <Show when={checks().length > chainFailures().length}>
+                          <span class="inline-flex items-center gap-2 border border-green-500/20 bg-green-500/5 px-2.5 py-1.5 text-[0.65rem] font-bold uppercase tracking-wider text-green-400/80">
+                            <CheckmarkIcon class="size-3.5" />
+                            {checks().length - chainFailures().length}{" "}
+                            {checks().length - chainFailures().length === 1 ? "check passes" : "checks pass"}
+                          </span>
+                        </Show>
+                        <button
+                          type="button"
+                          onClick={() => setCreateOpen(true)}
+                          disabled={referenceData.rpcProviders.state() === "pending"}
+                          class="btn btn-sm btn-interactive btn-disabled btn-primary ml-3"
+                        >
+                          <PlusIcon class="size-3" /> RPC
+                        </button>
+                      </div>
+                    </div>
 
-          <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={closeEditRpcModal}
-              disabled={editRpcLoading()}
-              class="btn btn-sm btn-interactive btn-disabled btn-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={
-                editRpcLoading() ||
-                (editRpcCapabilities().has("GetLogs") &&
-                  parsePositiveInteger(editRpcEthGetLogsLimit()) === null) ||
-                editRpcTestStatus() === "untested" ||
-                editRpcTestStatus() === "testing"
-              }
-              class={`btn btn-sm btn-interactive btn-disabled ${
-                editRpcTestStatus() === "failed" && !editRpcSaveConfirm()
-                  ? "btn-warning"
-                  : editRpcTestStatus() === "failed" && editRpcSaveConfirm()
-                    ? "btn-danger"
-                    : "btn-primary"
-              }`}
-            >
-              <Show when={editRpcLoading()}>
-                <LoadingSpinner class="size-3.5 text-b-paper" />
+                    <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-b-border px-6 py-2.5">
+                      <div class="relative w-64">
+                        <input
+                          type="text"
+                          value={query()}
+                          onInput={(event) => setQuery(event.currentTarget.value)}
+                          placeholder="Filter RPCs…"
+                          class="h-8 w-full border border-b-border bg-b-paper px-3 pr-8 text-xs text-b-ink outline-none transition-colors placeholder:text-b-ink/30 hover:border-b-border-hover focus-visible:border-b-accent/50"
+                        />
+                        <SearchIcon class="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-b-ink/30" />
+                      </div>
+
+                      <button
+                        ref={tagFilterButton}
+                        type="button"
+                        onClick={() => setTagFilterOpen(!tagFilterOpen())}
+                        class={filterButton(tagFilter() !== null)}
+                      >
+                        <TagIcon class="size-3.5" />
+                        {tagFilter() ? tagsById().get(tagFilter()!)?.name ?? "Tag" : "Tag"}
+                        <ChevronDownIcon class="size-3.5" />
+                      </button>
+                      <Popover
+                        open={tagFilterOpen()}
+                        onClose={() => setTagFilterOpen(false)}
+                        anchor={tagFilterButton}
+                        class="max-h-80 w-56 overflow-y-auto py-1"
+                      >
+                        <Show
+                          when={sortedTags().length > 0}
+                          fallback={<p class="px-3 py-2 text-[0.65rem] text-b-ink/40">No tags yet.</p>}
+                        >
+                          <For each={sortedTags()}>
+                            {(tag) => (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTagFilter(tagFilter() === tag.id ? null : tag.id);
+                                  setTagFilterOpen(false);
+                                }}
+                                class={`flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-b-stripe ${
+                                  tagFilter() === tag.id ? "bg-b-stripe" : ""
+                                }`}
+                              >
+                                <RpcTagChip tag={tag} />
+                                <Show when={tagFilter() === tag.id}>
+                                  <CheckmarkIcon class="size-3.5 text-b-accent" />
+                                </Show>
+                              </button>
+                            )}
+                          </For>
+                        </Show>
+                      </Popover>
+
+                      <button
+                        ref={capabilityFilterButton}
+                        type="button"
+                        onClick={() => setCapabilityFilterOpen(!capabilityFilterOpen())}
+                        class={filterButton(capabilityFilter() !== null)}
+                      >
+                        <Show when={capabilityFilter()} fallback="Capability">
+                          {(capability) => (
+                            <>
+                              <span class="text-b-ink/50">has</span>
+                              <span class="normal-case tracking-normal">
+                                {formatRpcCapability(capability())}
+                              </span>
+                            </>
+                          )}
+                        </Show>
+                        <ChevronDownIcon class="size-3.5" />
+                      </button>
+                      <Popover
+                        open={capabilityFilterOpen()}
+                        onClose={() => setCapabilityFilterOpen(false)}
+                        anchor={capabilityFilterButton}
+                        class="max-h-96 w-64 overflow-y-auto py-2"
+                      >
+                        <For each={capabilityGroupsFor(chainRpcs().flatMap((rpc) => rpc.capabilities))}>
+                          {(group) => (
+                            <div class="pb-1">
+                              <p class="px-3 pt-1 pb-0.5 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/40">
+                                {group.name}
+                              </p>
+                              <For each={group.capabilities}>
+                                {(capability) => (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCapabilityFilter(
+                                        capabilityFilter() === capability ? null : capability,
+                                      );
+                                      setCapabilityFilterOpen(false);
+                                    }}
+                                    class={`flex w-full items-center justify-between px-3 py-1 text-left text-[0.7rem] hover:bg-b-stripe ${
+                                      capabilityFilter() === capability ? "bg-b-stripe text-b-ink" : "text-b-ink/70"
+                                    }`}
+                                  >
+                                    {formatRpcCapability(capability)}
+                                    <Show when={capabilityFilter() === capability}>
+                                      <CheckmarkIcon class="size-3.5 text-b-accent" />
+                                    </Show>
+                                  </button>
+                                )}
+                              </For>
+                            </div>
+                          )}
+                        </For>
+                      </Popover>
+
+                      <Show when={filtersActive()}>
+                        <button
+                          type="button"
+                          onClick={clearFilters}
+                          class="inline-flex h-8 items-center gap-1.5 px-2 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/40 transition-colors hover:text-b-ink"
+                        >
+                          <CloseIcon class="size-3" /> Clear
+                        </button>
+                        <span class="ml-auto text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/30">
+                          {visibleRpcs().length} of {chainRpcs().length} match
+                        </span>
+                      </Show>
+                    </div>
+
+                    <Show when={pageError()}>
+                      <p class="shrink-0 border-b border-red-500/30 bg-red-500/10 px-6 py-2 text-[0.65rem] font-bold uppercase text-red-400">
+                        {pageError()}
+                      </p>
+                    </Show>
+
+                    <div
+                      class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+                      onDragOver={(event) => {
+                        if (!dragRpcId()) return;
+                        event.preventDefault();
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                        const items = [
+                          ...event.currentTarget.querySelectorAll<HTMLElement>("[data-rpc-sort-item]"),
+                        ];
+                        const index = items.findIndex((item) => {
+                          const rect = item.getBoundingClientRect();
+                          return event.clientY < rect.top + rect.height / 2;
+                        });
+                        setDragOverIndex(index === -1 ? items.length : index);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        const fromIndex = chainRpcs().findIndex((rpc) => rpc.id === dragRpcId());
+                        const toIndex = dragOverIndex();
+                        if (fromIndex === -1 || toIndex === null) return;
+                        void reorder(fromIndex, toIndex);
+                      }}
+                    >
+                      <div
+                        class={`${rpcRowGrid} sticky top-0 z-10 border-b border-b-border bg-b-field px-6 pt-3 pb-2 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/35`}
+                      >
+                        <span />
+                        <span>#</span>
+                        <span />
+                        <span>Provider</span>
+                        <span>Endpoint</span>
+                        <span class="px-1">Tags</span>
+                        <span />
+                      </div>
+
+                      <For each={visibleRpcIds()}>
+                        {(rpcId, index) => (
+                          <Show when={rpcById().get(rpcId)}>
+                            {(rpc) => (
+                              <>
+                                <Show when={dragOverIndex() === index()}>
+                                  <div class="h-0.5 bg-b-accent" />
+                                </Show>
+                                <RpcRow
+                                  rpc={rpc()}
+                                  index={chainRpcs().indexOf(rpc())}
+                                  providers={providers()}
+                                  providersHref={providersHref()}
+                                  policyHref={policyHref()}
+                                  environmentRpcs={environmentRpcs()}
+                                  tags={tags()}
+                                  tagsById={tagsById()}
+                                  checks={checks()}
+                                  draggable={!filtersActive() && !reordering()}
+                                  dragging={dragRpcId() === rpcId}
+                                  onDragStart={(event) => {
+                                    event.dataTransfer?.setData("text/plain", rpcId);
+                                    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+                                    setDragRpcId(rpcId);
+                                  }}
+                                  onDragEnd={() => {
+                                    setDragRpcId(null);
+                                    setDragOverIndex(null);
+                                  }}
+                                  onDelete={() => {
+                                    setDeleteError(null);
+                                    setRpcToDelete(rpc());
+                                  }}
+                                />
+                              </>
+                            )}
+                          </Show>
+                        )}
+                      </For>
+                      <Show when={dragOverIndex() === visibleRpcIds().length}>
+                        <div class="h-0.5 bg-b-accent" />
+                      </Show>
+
+                      <Show when={chainRpcs().length === 0}>
+                        <div class="flex flex-col items-center justify-center gap-3 py-14">
+                          <EmptyStateIcon class="size-8 text-b-ink/20" />
+                          <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/50">
+                            No RPCs configured for {chain()}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setCreateOpen(true)}
+                            class="btn btn-sm btn-interactive btn-secondary"
+                          >
+                            <PlusIcon class="size-3" /> Add the first RPC
+                          </button>
+                        </div>
+                      </Show>
+                      <Show when={chainRpcs().length > 0 && visibleRpcs().length === 0}>
+                        <p class="py-10 text-center text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+                          No RPCs match the filters.
+                        </p>
+                      </Show>
+
+                      <Show when={chainPublicRpcs().length > 0}>
+                        <div class="border-b border-b-border/50">
+                          <button
+                            type="button"
+                            onClick={() => setPublicExpanded(!publicExpanded())}
+                            class="flex w-full items-center gap-3 px-6 py-3 text-left transition-colors hover:bg-b-stripe/60"
+                          >
+                            <span class={`text-b-ink/40 transition-transform ${publicExpanded() ? "" : "-rotate-90"}`}>
+                              <ChevronDownIcon class="size-3.5" />
+                            </span>
+                            <span class="border border-b-accent/30 bg-b-accent/10 px-1.5 text-[0.6rem] font-bold uppercase tracking-wider text-b-accent">
+                              Public
+                            </span>
+                            <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/40">
+                              {chainPublicRpcs().length} discovered public endpoint
+                              {chainPublicRpcs().length === 1 ? "" : "s"} · used after the RPCs above
+                            </span>
+                          </button>
+                          <Show when={publicExpanded()}>
+                            <div class="px-6 pb-3 pl-[90px]">
+                              <For each={chainPublicRpcs()}>
+                                {(rpc) => <PublicRpcAddress address={rpc.address} />}
+                              </For>
+                            </div>
+                          </Show>
+                        </div>
+                      </Show>
+                    </div>
+
+                    <CreateRpcModal
+                      open={createOpen()}
+                      onClose={() => setCreateOpen(false)}
+                      onCreated={() => setCreateOpen(false)}
+                      chain={chain()}
+                      environmentId={environment.selectedEnvironmentId() ?? ""}
+                      environmentName={selectedEnvironment()?.name ?? ""}
+                      providers={providers()}
+                      providersHref={providersHref()}
+                      environmentRpcs={environmentRpcs()}
+                      tags={tags()}
+                      tagsById={tagsById()}
+                      checks={checks()}
+                    />
+                  </>
+                )}
               </Show>
-              {editRpcLoading()
-                ? "Saving…"
-                : editRpcTestStatus() === "failed" && !editRpcSaveConfirm()
-                  ? "Test Failed - Click to Save Anyway"
-                  : editRpcTestStatus() === "failed" && editRpcSaveConfirm()
-                    ? "Confirm Save (Test Failed)"
-                    : "Save Changes"}
-            </button>
+            </section>
           </div>
-        </form>
-      </Modal>
+        </Show>
+      </Show>
 
       <Modal
         open={() => rpcToDelete() !== null}
-        onClose={closeDeleteRpcModal}
+        onClose={() => !deleteLoading() && setRpcToDelete(null)}
         tone="danger"
         zClass="z-[55]"
         labelledBy="delete-rpc-title"
       >
-        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
-          Confirm Deletion
-        </p>
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">Confirm deletion</p>
         <h3
           id="delete-rpc-title"
           class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
           Delete RPC
         </h3>
-        <p class="mb-4 text-sm font-semibold text-b-ink/70">
-          Permanently delete this RPC endpoint?
+        <p class="mb-2 text-sm font-semibold text-b-ink/70">
+          Permanently delete this RPC with its manual tags and last probe?
         </p>
-        <p class="mb-8 text-xs font-mono text-b-ink/40 break-all">
-          {rpcToDelete()?.address}
-        </p>
-
-        <Show when={deleteRpcError()}>
+        <p class="mb-8 break-all font-mono text-xs text-b-ink/40">{rpcToDelete()?.address}</p>
+        <Show when={deleteError()}>
           <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-            {deleteRpcError()}
+            {deleteError()}
           </p>
         </Show>
-
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={() => setRpcToDelete(null)}
-            disabled={deleteRpcLoading()}
+            disabled={deleteLoading()}
             class="btn btn-md btn-interactive btn-disabled btn-secondary"
           >
             Cancel
           </button>
           <button
             type="button"
-            onClick={handleDeleteRpc}
-            disabled={deleteRpcLoading()}
+            onClick={() => void deleteRpc()}
+            disabled={deleteLoading()}
             class="btn btn-md btn-interactive btn-disabled btn-danger"
           >
-            <Show when={deleteRpcLoading()}>
+            <Show when={deleteLoading()}>
               <LoadingSpinner class="size-3.5" />
             </Show>
-            {deleteRpcLoading() ? "Deleting…" : "Delete"}
-          </button>
-        </div>
-      </Modal>
-
-      <Modal
-        open={() => rpcToTag() !== null}
-        onClose={closeTagModal}
-        wide
-        zClass="z-[55]"
-        labelledBy="rpc-tags-title"
-      >
-        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-          Manual Tags
-        </p>
-        <h3
-          id="rpc-tags-title"
-          class="mb-2 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-        >
-          Tag RPC
-        </h3>
-        <p class="mb-6 text-xs font-mono text-b-ink/40 break-all">
-          {taggedRpc()?.address}
-        </p>
-
-        <div class="mb-6 flex flex-col gap-2">
-          <For each={manualTags()}>
-            {(tag) => {
-              const rpc = () => taggedRpc()!;
-              const isValid = () => rpc().tagIds.includes(tag.id);
-              const isInvalid = () => rpc().invalidTagIds.includes(tag.id);
-              const isAssigned = () => isValid() || isInvalid();
-              const failingRules = () => failingTagRuleNames(tag, rpc());
-              const isBusy = () => tagMutationTagId() !== null;
-              return (
-                <div
-                  class={`flex items-center justify-between gap-3 border px-3 py-2.5 ${
-                    isInvalid()
-                      ? "border-amber-500/30 bg-amber-500/5"
-                      : "border-b-border bg-b-paper/30"
-                  }`}
-                >
-                  <div class="min-w-0 flex-1">
-                    <RpcTagChip tag={tag} invalid={isInvalid()} />
-                    <Show when={tag.description}>
-                      <p class="mt-1.5 text-xs font-semibold text-b-ink/60">
-                        {tag.description}
-                      </p>
-                    </Show>
-                    <Show when={failingRules().length > 0}>
-                      <p
-                        class={`mt-1.5 text-[0.65rem] font-bold uppercase tracking-wider ${
-                          isInvalid() ? "text-amber-300" : "text-b-ink/40"
-                        }`}
-                      >
-                        {isInvalid() ? "Assigned, but fails: " : "Fails: "}
-                        {failingRules().join(", ")}
-                      </p>
-                    </Show>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void toggleManualTag(tag, !isAssigned())}
-                    disabled={
-                      isBusy() || (!isAssigned() && failingRules().length > 0)
-                    }
-                    class={`btn btn-sm btn-interactive btn-disabled shrink-0 ${
-                      isAssigned() ? "btn-secondary" : "btn-primary"
-                    }`}
-                  >
-                    <Show when={tagMutationTagId() === tag.id}>
-                      <LoadingSpinner class="size-3.5" />
-                    </Show>
-                    {isAssigned() ? "Remove" : "Assign"}
-                  </button>
-                </div>
-              );
-            }}
-          </For>
-        </div>
-
-        <Show when={tagMutationError()}>
-          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-            {tagMutationError()}
-          </p>
-        </Show>
-
-        <div class="flex justify-end">
-          <button
-            type="button"
-            onClick={closeTagModal}
-            disabled={tagMutationTagId() !== null}
-            class="btn btn-md btn-interactive btn-disabled btn-secondary"
-          >
-            Done
+            {deleteLoading() ? "Deleting…" : "Delete"}
           </button>
         </div>
       </Modal>
 
       <Modal
         open={() => chainToDisable() !== null}
-        onClose={closeDisableChainModal}
+        onClose={() => !disableLoading() && setChainToDisable(null)}
         tone="warning"
         zClass="z-[55]"
         labelledBy="disable-chain-title"
       >
-        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-amber-400">
-          Confirm Disable
-        </p>
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-amber-400">Confirm disable</p>
         <h3
           id="disable-chain-title"
           class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
-          Disable Chain
+          Disable chain
         </h3>
         <p class="mb-4 text-sm font-semibold text-b-ink/70">
-          Disable chain{" "}
-          <span class="font-bold text-amber-400">{chainToDisable()}</span>{" "}
-          for {selectedEnvironment()?.name}?
+          Disable <span class="font-bold text-amber-400">{chainToDisable()}</span> for{" "}
+          {selectedEnvironment()?.name}?
         </p>
         <div class="mb-6 border border-amber-500/20 bg-amber-500/10 px-3 py-3">
           <p class="text-xs font-semibold text-amber-300/80">
-            Existing RPCs will be preserved and can be restored by
-            re-enabling the chain.
+            Existing RPCs are kept and come back when the chain is enabled again.
           </p>
         </div>
-
-        <Show when={disableChainError()}>
+        <Show when={disableError()}>
           <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-            {disableChainError()}
+            {disableError()}
           </p>
         </Show>
-
         <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={() => setChainToDisable(null)}
-            disabled={disableChainLoading()}
+            disabled={disableLoading()}
             class="btn btn-md btn-interactive btn-disabled btn-secondary"
           >
             Cancel
@@ -2292,15 +791,15 @@ export default function ApplicationRpcsPage() {
             type="button"
             onClick={() => {
               const chain = chainToDisable();
-              if (chain) void performDisableChain(chain);
+              if (chain) void disableChain(chain);
             }}
-            disabled={disableChainLoading()}
+            disabled={disableLoading()}
             class="btn btn-md btn-interactive btn-disabled btn-warning"
           >
-            <Show when={disableChainLoading()}>
+            <Show when={disableLoading()}>
               <LoadingSpinner class="size-3.5" />
             </Show>
-            {disableChainLoading() ? "Disabling…" : "Disable Chain"}
+            {disableLoading() ? "Disabling…" : "Disable chain"}
           </button>
         </div>
       </Modal>

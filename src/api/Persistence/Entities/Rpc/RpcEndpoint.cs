@@ -29,4 +29,18 @@ public sealed class RpcEndpoint
     //Navigation Property
     [JsonIgnore]
     public ApplicationEnvironment? Environment { get; private set; } = null;
+
+    //Navigation Property
+    [JsonIgnore]
+    public RpcProbe? LastProbe { get; private set; } = null;
+
+    public void RecordProbe(IEnumerable<RpcCapability> capabilities, ulong? ethGetLogsLimit)
+        => LastProbe = new RpcProbe
+        {
+            Id = Guid.NewGuid(),
+            RpcId = Id,
+            ProbedAt = DateTimeOffset.UtcNow,
+            Capabilities = [.. capabilities.Order()],
+            EthGetLogsLimit = ethGetLogsLimit,
+        };
 }

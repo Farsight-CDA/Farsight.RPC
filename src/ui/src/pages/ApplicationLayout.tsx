@@ -7,7 +7,7 @@ import {
 } from "solid-js";
 import { useReferenceData } from "../lib/reference-data";
 import { DETAIL_PAGE_MAX_WIDTH } from "../lib/layout";
-import { useParams, useLocation, useSearchParams } from "@solidjs/router";
+import { A, useParams, useLocation, useSearchParams } from "@solidjs/router";
 import LoadingSpinner from "../components/LoadingSpinner";
 import DetailPageHeader from "../components/DetailPageHeader";
 import RpcIcon from "../components/icons/RpcIcon";
@@ -15,14 +15,12 @@ import KeyIcon from "../components/icons/KeyIcon";
 import SettingsIcon from "../components/icons/SettingsIcon";
 import ProviderIcon from "../components/icons/ProviderIcon";
 import EnvironmentIcon from "../components/icons/EnvironmentIcon";
-import RuleIcon from "../components/icons/RuleIcon";
-import TagIcon from "../components/icons/TagIcon";
 import CheckIcon from "../components/icons/CheckIcon";
 import WarningIcon from "../components/icons/WarningIcon";
 import ChevronDownIcon from "../components/icons/ChevronDownIcon";
 import { useEnvironment } from "../lib/environment-context";
 import { useApplicationData } from "../lib/application-data";
-import { highestChainCheckFailureSeverity } from "../lib/check-validation";
+import { failingChainSeverities } from "../lib/rpc-policy";
 
 function EnvironmentSelector() {
   const environment = useEnvironment();
@@ -95,19 +93,21 @@ const ApplicationLayout: ParentComponent = (props) => {
   const environment = useEnvironment();
   const applicationData = useApplicationData();
 
-  const checkFailureSeverity = createMemo(() => {
+  // Chains of the selected environment failing a check, with the highest failing severity.
+  const failingChains = createMemo(() => {
     const selectedEnvironment = environment.selectedEnvironmentId();
-    const chains = environment.environments().find(
-      (env) => env.id === selectedEnvironment,
-    )?.chains;
-    if (!chains || chains.length === 0) return null;
-    return highestChainCheckFailureSeverity(
+    const chains =
+      environment.environments().find((env) => env.id === selectedEnvironment)?.chains ?? [];
+    return failingChainSeverities(
       selectedEnvironment,
       chains,
       applicationData.rpcs.data(),
       applicationData.checks.data(),
     );
   });
+
+  const failureSeverity = () =>
+    [...failingChains().values()].includes("Red") ? "Red" : "Yellow";
 
   const applications = referenceData.applications.data;
   const applicationsState = referenceData.applications.state;
@@ -123,16 +123,13 @@ const ApplicationLayout: ParentComponent = (props) => {
     if (path.includes("/environments")) return "environments";
     if (path.includes("/general")) return "general";
     if (path.includes("/providers")) return "providers";
-    if (path.includes("/rules")) return "rules";
-    if (path.includes("/tags")) return "tags";
-    if (path.includes("/checks")) return "checks";
+    if (path.includes("/policy")) return "policy";
     return "rpcs";
   };
 
   const isRpcsTab = () => getActiveTab() === "rpcs";
-  // Rules are environment independent; tags and checks show their state for the selected environment.
-  const showsEnvironmentSelector = () =>
-    ["rpcs", "tags", "checks"].includes(getActiveTab());
+  // The policy is environment independent, but its tab shows counts and failures for the selected environment.
+  const showsEnvironmentSelector = () => ["rpcs", "policy"].includes(getActiveTab());
 
   const applicationHref = (tab: string) => {
     const query = new URLSearchParams();
@@ -189,14 +186,19 @@ const ApplicationLayout: ParentComponent = (props) => {
                 }}
               />
               {application()?.name}
-              <Show when={checkFailureSeverity()}>
-                <WarningIcon
-                  class={`size-5 ${
-                    checkFailureSeverity() === "Red"
-                      ? "text-red-400"
-                      : "text-amber-300"
+              <Show when={failingChains().size > 0}>
+                <A
+                  href={applicationHref("rpcs")}
+                  class={`ml-1 inline-flex items-center gap-1.5 border px-2 py-0.5 font-['IBM_Plex_Mono',monospace] text-[0.65rem] font-bold uppercase tracking-wider transition-colors ${
+                    failureSeverity() === "Red"
+                      ? "border-red-500/30 bg-red-500/10 text-red-400 hover:border-red-500/60"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:border-amber-500/60"
                   }`}
-                />
+                  title={[...failingChains().keys()].join(", ")}
+                >
+                  <WarningIcon class="size-3" />
+                  {failingChains().size} chain{failingChains().size === 1 ? "" : "s"} failing checks
+                </A>
               </Show>
             </>
           }
@@ -226,22 +228,10 @@ const ApplicationLayout: ParentComponent = (props) => {
               active: getActiveTab() === "rpcs",
             },
             {
-              href: applicationHref("rules"),
-              label: "Rules",
-              icon: <RuleIcon class="size-3.5" />,
-              active: getActiveTab() === "rules",
-            },
-            {
-              href: applicationHref("tags"),
-              label: "Tags",
-              icon: <TagIcon class="size-3.5" />,
-              active: getActiveTab() === "tags",
-            },
-            {
-              href: applicationHref("checks"),
-              label: "Checks",
+              href: applicationHref("policy"),
+              label: "Policy",
               icon: <CheckIcon class="size-3.5" />,
-              active: getActiveTab() === "checks",
+              active: getActiveTab() === "policy",
             },
             {
               href: applicationHref("api-keys"),

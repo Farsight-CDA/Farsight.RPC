@@ -1,4 +1,3 @@
-using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
@@ -19,7 +18,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         string? Name,
         string? Description,
         RpcTagSelection? Selection,
-        Guid[]? RuleIds
+        TagConditionRequest[]? Conditions
     );
 
     public sealed class Validator : Validator<Request>
@@ -41,8 +40,8 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
                     .WithMessage("Selection is invalid."));
 
             When(
-                x => x.RuleIds is not null,
-                () => RuleFor(x => x.RuleIds).ApplyDistinctSetValidation("RuleIds"));
+                x => x.Conditions is not null,
+                () => RuleFor(x => x.Conditions!).SetValidator(new TagConditionRequest.Validator()));
         }
     }
 
@@ -55,7 +54,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     public override async Task HandleAsync(Request req, CancellationToken ct)
     {
         var tag = await dbContext.RpcTags
-            .Include(tag => tag.RuleAssignments)
+            .Include(tag => tag.Conditions)
             .SingleOrDefaultAsync(tag =>
                 tag.ApplicationId == req.ApplicationId &&
                 tag.Id == req.TagId, ct);
@@ -86,24 +85,9 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             automaticTag.Selection = selection;
         }
 
-        if(req.RuleIds is not null)
+        if(req.Conditions is not null)
         {
-            var rules = (await dbContext.RpcRules
-                .Where(rule =>
-                    rule.ApplicationId == req.ApplicationId &&
-                    req.RuleIds.Contains(rule.Id))
-                .ToArrayAsync(ct))
-                .AsImmutable();
-
-            if(rules.Length != req.RuleIds.Length)
-            {
-                ThrowError("Rule not found.", 404);
-            }
-
-            tag.RuleAssignments!.RemoveAll(ruleAssignment => !rules.Any(rule => rule.Id == ruleAssignment.RuleId));
-            tag.RuleAssignments.AddRange(rules
-                .Where(rule => !tag.RuleAssignments.Any(ruleAssignment => ruleAssignment.RuleId == rule.Id))
-                .Select(rule => RpcRuleAssignment.Create(tag, rule)));
+            tag.ReplaceConditions(req.Conditions.Select(static condition => (condition.Mode, condition.Capabilities)));
         }
 
         try

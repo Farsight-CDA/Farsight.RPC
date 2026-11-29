@@ -14,6 +14,10 @@ type ModalProps = {
   tone?: keyof typeof toneBorder;
   /** Wider, vertically scrollable dialog for long forms. */
   wide?: boolean;
+  /** Max-width class replacing the default width, e.g. `max-w-5xl`. Implies a scrollable dialog. */
+  width?: string;
+  /** Drops the padding so the content can lay out its own header, body and footer bars. */
+  flush?: boolean;
   /** Overrides the default `z-50` of the overlay. */
   zClass?: string;
   labelledBy?: string;
@@ -38,10 +42,12 @@ export default function Modal(props: ModalProps) {
           class={`w-full border ${
             props.tone ? toneBorder[props.tone] : "border-b-border"
           } ${
-            props.wide
-              ? "max-h-[calc(100vh-4rem)] max-w-lg overflow-y-auto"
-              : "max-w-md"
-          } bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)] ${props.class ?? ""}`}
+            props.width
+              ? `max-h-[calc(100vh-4rem)] ${props.width} overflow-y-auto`
+              : props.wide
+                ? "max-h-[calc(100vh-4rem)] max-w-lg overflow-y-auto"
+                : "max-w-md"
+          } bg-b-field ${props.flush ? "" : "p-8"} shadow-[0_25px_50px_rgba(0,0,0,0.5)] ${props.class ?? ""}`}
           onClick={(e) => e.stopPropagation()}
         >
           {props.children}

@@ -73,9 +73,7 @@ public sealed class FarsightEtherSigner : IEtherSigner
             throw new InvalidOperationException("The wallet API returned an invalid secp256k1 recovery identifier.");
         }
 
-        signature.AsSpan(..32).Reverse();
-        signature.AsSpan(32..64).Reverse();
-
+        // The API returns r || s || v with r and s as big-endian scalars.
         return new RecoverableEtherSignature(
             Bytes32.FromBytes(signature.AsSpan(0, 32)),
             Bytes32.FromBytes(signature.AsSpan(32, 32)),

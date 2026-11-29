@@ -82,4 +82,4 @@ More detail and edge cases live in [`sdk/csharp/README.md`](sdk/csharp/README.md
 
 ---
 
-*The .NET SDK version is driven by `version.props` (currently 1.0.0).*
+*The .NET SDK version is driven by `version.props` (currently 3.0.0).*

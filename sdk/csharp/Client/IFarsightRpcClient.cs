@@ -64,7 +64,11 @@ public partial interface IFarsightRpcClient
         /// <summary>
         /// Represents a successful signing request.
         /// </summary>
-        /// <param name="Signature">The signature produced by the wallet private key.</param>
+        /// <param name="Signature">
+        /// The signature produced by the wallet private key.
+        /// Secp256k1: 65 bytes, <c>r || s || v</c> with <c>r</c> and <c>s</c> as 32-byte big-endian scalars and <c>v</c> the recovery id.
+        /// Ed25519: the 64-byte RFC 8032 signature.
+        /// </param>
         public sealed record Success(byte[] Signature) : SignResult;
 
         /// <summary>

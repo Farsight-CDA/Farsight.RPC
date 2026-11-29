@@ -270,6 +270,10 @@ export default function WalletPrivateKeysPage() {
   });
 
   createEffect(() => {
+    // Only reconcile once the list is authoritative for the current wallet,
+    // otherwise a deep-linked ?privateKey= is dropped before the keys load.
+    const state = privateKeysState();
+    if (state !== "ready" && state !== "refreshing") return;
     const selected = activePrivateKeyId();
     if (requestedPrivateKeyId() !== selected) {
       setSearchParams(

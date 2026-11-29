@@ -132,6 +132,23 @@ async function fetchApplicationDetail(
   return response.json() as Promise<ApplicationDetail>;
 }
 
+// Identifies the inputs of a loaded RPC payload. Public RPCs depend on each
+// environment's `enablePublicRpcs` flag and chain list, so changes to either
+// must invalidate the key and trigger a re-fetch.
+function buildRpcsKey(
+  token: string,
+  applicationId: string,
+  environments: ApplicationEnvironmentSummary[],
+): string {
+  const environmentsKey = environments
+    .map(
+      (environment) =>
+        `${environment.id}:${environment.enablePublicRpcs}:${environment.chains.join(",")}`,
+    )
+    .join("|");
+  return `${token}:${applicationId}:${environmentsKey}`;
+}
+
 async function readErrorMessage(
   response: Response,
   fallbackMessage: string,
@@ -334,9 +351,7 @@ export function ApplicationDataProvider(props: ParentProps) {
     }
 
     const availableEnvironments = environments();
-    const requestKey = `${token}:${id}:${availableEnvironments
-      .map((environment) => `${environment.id}:${environment.enablePublicRpcs}`)
-      .join("|")}`;
+    const requestKey = buildRpcsKey(token, id, availableEnvironments);
     if (activeRpcsLoad && activeRpcsLoadKey === requestKey) {
       return activeRpcsLoad;
     }
@@ -414,7 +429,10 @@ export function ApplicationDataProvider(props: ParentProps) {
   };
 
   const refresh = async () => {
-    await Promise.all([refreshApplication(), refreshRpcs()]);
+    // RPCs are loaded from the environment list, and `refreshRpcs` bails while
+    // environments are refreshing, so the application detail must settle first.
+    await refreshApplication();
+    await refreshRpcs();
   };
 
   const updateEnvironmentChains = async (
@@ -570,7 +588,7 @@ export function ApplicationDataProvider(props: ParentProps) {
     const id = applicationId();
     const envState = environmentsState();
     const envError = environmentsError();
-    const environmentIds = environments().map((environment) => environment.id);
+    const availableEnvironments = environments();
     const currentRpcsKey = loadedRpcsKey();
 
     if (!token || !id) {
@@ -604,8 +622,8 @@ export function ApplicationDataProvider(props: ParentProps) {
       return;
     }
 
-    const requestKey = `${token}:${id}:${environmentIds.join("|")}`;
-    if (loadedRpcsKey() !== requestKey) {
+    const requestKey = buildRpcsKey(token, id, availableEnvironments);
+    if (currentRpcsKey !== requestKey) {
       void untrack(refreshRpcs);
       return;
     }

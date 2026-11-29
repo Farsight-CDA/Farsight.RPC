@@ -38,11 +38,6 @@ public abstract class RpcTag
                 throw new InvalidOperationException("Tagged RPCs must belong to the tag application.");
             }
 
-            if(!RuleAssignments!.All(ruleAssignment => ruleAssignment.Rule!.Matches(rpc)))
-            {
-                throw new InvalidOperationException("Tagged RPCs must satisfy all tag rules.");
-            }
-
             if(!IsAssigned(rpc))
             {
                 RpcAssignments!.Add(new RpcTagAssignment

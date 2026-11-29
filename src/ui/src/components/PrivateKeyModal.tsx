@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show, type Accessor } from "solid-js";
+import { createCopyFeedback } from "../lib/createCopyFeedback";
 import { formatDerivationPath } from "../lib/derivation-paths";
 import CheckmarkIcon from "./icons/CheckmarkIcon";
 import CopyIcon from "./icons/CopyIcon";
@@ -22,21 +23,22 @@ export default function PrivateKeyModal(props: PrivateKeyModalProps) {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [revealed, setRevealed] = createSignal(false);
-  const [copied, setCopied] = createSignal(false);
-  const [pathCopied, setPathCopied] = createSignal(false);
-  const [publicKeyCopied, setPublicKeyCopied] = createSignal(false);
-  let copyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
-  let pathCopyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
-  let publicKeyCopyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const keyCopy = createCopyFeedback();
+  const pathCopy = createCopyFeedback();
+  const publicKeyCopy = createCopyFeedback();
+
+  const resetFeedback = () => {
+    setRevealed(false);
+    keyCopy.reset();
+    pathCopy.reset();
+    publicKeyCopy.reset();
+  };
 
   const load = async (privateKeyId: string) => {
     setError(null);
     setLoading(true);
     setKeyValue(null);
-    setRevealed(false);
-    setCopied(false);
-    setPathCopied(false);
-    setPublicKeyCopied(false);
+    resetFeedback();
     try {
       setKeyValue(await props.loadKey(privateKeyId));
     } catch (err) {
@@ -55,73 +57,29 @@ export default function PrivateKeyModal(props: PrivateKeyModalProps) {
 
   const closeModal = () => {
     props.onClose();
-    setRevealed(false);
-    setCopied(false);
-    setPathCopied(false);
-    setPublicKeyCopied(false);
-    if (copyFeedbackTimer !== undefined) {
-      clearTimeout(copyFeedbackTimer);
-      copyFeedbackTimer = undefined;
-    }
-    if (pathCopyFeedbackTimer !== undefined) {
-      clearTimeout(pathCopyFeedbackTimer);
-      pathCopyFeedbackTimer = undefined;
-    }
-    if (publicKeyCopyFeedbackTimer !== undefined) {
-      clearTimeout(publicKeyCopyFeedbackTimer);
-      publicKeyCopyFeedbackTimer = undefined;
-    }
+    resetFeedback();
   };
 
   const handleCopy = () => {
     const value = keyValue();
-    if (value === null) return;
-    void navigator.clipboard.writeText(value);
-    if (copyFeedbackTimer !== undefined) {
-      clearTimeout(copyFeedbackTimer);
-    }
-    setCopied(true);
-    copyFeedbackTimer = setTimeout(() => {
-      setCopied(false);
-      copyFeedbackTimer = undefined;
-    }, 2000);
+    if (value !== null) keyCopy.copy(value);
   };
 
   const handleCopyPath = () => {
     const value = props.privateKey()?.derivationPath;
-    if (!value) return;
-    void navigator.clipboard.writeText(value);
-    if (pathCopyFeedbackTimer !== undefined) {
-      clearTimeout(pathCopyFeedbackTimer);
-    }
-    setPathCopied(true);
-    pathCopyFeedbackTimer = setTimeout(() => {
-      setPathCopied(false);
-      pathCopyFeedbackTimer = undefined;
-    }, 2000);
+    if (value) pathCopy.copy(value);
   };
 
   const handleCopyPublicKey = () => {
     const value = props.privateKey()?.publicKey;
-    if (!value) return;
-    void navigator.clipboard.writeText(value);
-    if (publicKeyCopyFeedbackTimer !== undefined) {
-      clearTimeout(publicKeyCopyFeedbackTimer);
-    }
-    setPublicKeyCopied(true);
-    publicKeyCopyFeedbackTimer = setTimeout(() => {
-      setPublicKeyCopied(false);
-      publicKeyCopyFeedbackTimer = undefined;
-    }, 2000);
+    if (value) publicKeyCopy.copy(value);
   };
 
   const maskedValue = () => (keyValue() ?? "").replace(/./g, "•");
 
   return (
     <Modal open={() => props.privateKey() !== null} onClose={closeModal}>
-      <h3
-        class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-      >
+      <h3 class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink">
         {loading() ? "Loading…" : "Private Key"}
       </h3>
 
@@ -150,14 +108,14 @@ export default function PrivateKeyModal(props: PrivateKeyModalProps) {
                       <button
                         type="button"
                         onClick={handleCopyPath}
-                        class="btn btn-sm btn-interactive btn-disabled btn-secondary"
+                        class="btn btn-sm btn-interactive btn-secondary"
                       >
-                        {pathCopied() ? (
+                        {pathCopy.copied() ? (
                           <CheckmarkIcon class="size-3.5" />
                         ) : (
                           <CopyIcon class="size-3.5" />
                         )}
-                        {pathCopied() ? "Copied" : "Copy"}
+                        {pathCopy.copied() ? "Copied" : "Copy"}
                       </button>
                     </div>
                     <code class="block select-all break-all border border-b-border bg-b-paper p-3 font-mono text-xs font-semibold tracking-wide text-b-ink/85">
@@ -172,14 +130,14 @@ export default function PrivateKeyModal(props: PrivateKeyModalProps) {
                       <button
                         type="button"
                         onClick={handleCopyPublicKey}
-                        class="btn btn-sm btn-interactive btn-disabled btn-secondary"
+                        class="btn btn-sm btn-interactive btn-secondary"
                       >
-                        {publicKeyCopied() ? (
+                        {publicKeyCopy.copied() ? (
                           <CheckmarkIcon class="size-3.5" />
                         ) : (
                           <CopyIcon class="size-3.5" />
                         )}
-                        {publicKeyCopied() ? "Copied" : "Copy"}
+                        {publicKeyCopy.copied() ? "Copied" : "Copy"}
                       </button>
                     </div>
                     <code class="block select-all break-all border border-b-border bg-b-paper p-3 font-mono text-xs font-semibold tracking-wide text-b-ink/85">
@@ -230,12 +188,12 @@ export default function PrivateKeyModal(props: PrivateKeyModalProps) {
           disabled={loading() || keyValue() === null}
           class="btn btn-md btn-interactive btn-disabled btn-primary"
         >
-          {copied() ? (
+          {keyCopy.copied() ? (
             <CheckmarkIcon class="size-4 text-b-paper" />
           ) : (
             <CopyIcon class="size-4" />
           )}
-          {copied() ? "Copied" : "Copy"}
+          {keyCopy.copied() ? "Copied" : "Copy"}
         </button>
       </div>
     </Modal>

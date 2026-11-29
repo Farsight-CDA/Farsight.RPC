@@ -13,13 +13,6 @@ export function actionBadgeClass(action: string): string {
   }
 }
 
-export function validateErrorValue(value: string): string | null {
-  if (value.length === 0) return null;
-  if (value.trim() !== value)
-    return "Error values cannot have leading or trailing whitespace.";
-  return null;
-}
-
 export async function readErrorMessage(
   response: Response,
   fallback: string,

@@ -84,7 +84,7 @@ export default function MnemonicInput(props: MnemonicInputProps) {
             { value: 24, label: "24" },
           ]}
           value={wordCount()}
-          onChange={(count) => switchWordCount(count)}
+          onChange={switchWordCount}
           disabled={props.disabled}
         />
       </div>
@@ -111,7 +111,7 @@ export default function MnemonicInput(props: MnemonicInputProps) {
                 }}
                 onPaste={(e) => handlePaste(index, e)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
-                class="h-10 w-full border border-b-border bg-b-paper pl-8 pr-2 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
+                class="h-10 w-full border border-b-border bg-b-paper pl-8 pr-2 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
               />
             </div>
           )}

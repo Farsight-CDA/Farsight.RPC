@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 import LoadingSpinner from "../components/LoadingSpinner";
 import { useAuth } from "./auth";
+import { readErrorMessage } from "./error-groups";
 
 type LoadState = "idle" | "pending" | "refreshing" | "ready" | "errored";
 
@@ -54,7 +55,7 @@ export type ApplicationRpc = {
   order: number;
 };
 
-export type PublicRpc = {
+type PublicRpc = {
   environmentId: string;
   chain: string;
   address: string;
@@ -87,35 +88,14 @@ type ApplicationDataContextValue = {
   rpcsByEnvironment: Accessor<Record<string, ApplicationRpc[]>>;
   refreshApplication: () => Promise<void>;
   refreshRpcs: () => Promise<void>;
-  refresh: () => Promise<void>;
   addEnvironmentChain: (environmentId: string, chain: string) => Promise<void>;
   removeEnvironmentChain: (
     environmentId: string,
     chain: string,
   ) => Promise<void>;
-  updateEnvironmentSettings: (
-    environmentId: string,
-    settings: { enablePublicRpcs: boolean },
-  ) => Promise<void>;
 };
 
 const ApplicationDataContext = createContext<ApplicationDataContextValue>();
-
-async function fetchApplicationList<T>(
-  path: string,
-  token: string,
-  fallbackMessage: string,
-): Promise<T[]> {
-  const response = await fetch(path, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-
-  if (!response.ok) {
-    throw new Error(fallbackMessage);
-  }
-
-  return response.json() as Promise<T[]>;
-}
 
 async function fetchApplicationDetail(
   id: string,
@@ -147,27 +127,6 @@ function buildRpcsKey(
     )
     .join("|");
   return `${token}:${applicationId}:${environmentsKey}`;
-}
-
-async function readErrorMessage(
-  response: Response,
-  fallbackMessage: string,
-): Promise<string> {
-  try {
-    const data = (await response.json()) as {
-      message?: string;
-      errors?: Record<string, string[]>;
-    };
-    if (data.message && data.message !== "One or more errors occurred!") {
-      return data.message;
-    }
-    const first = data.errors && Object.values(data.errors).flat()[0];
-    if (first) {
-      return first;
-    }
-  } catch {}
-
-  return fallbackMessage;
 }
 
 export function ApplicationDataProvider(props: ParentProps) {
@@ -428,13 +387,6 @@ export function ApplicationDataProvider(props: ParentProps) {
     }
   };
 
-  const refresh = async () => {
-    // RPCs are loaded from the environment list, and `refreshRpcs` bails while
-    // environments are refreshing, so the application detail must settle first.
-    await refreshApplication();
-    await refreshRpcs();
-  };
-
   const updateEnvironmentChains = async (
     environmentId: string,
     chains: string[],
@@ -464,8 +416,9 @@ export function ApplicationDataProvider(props: ParentProps) {
     );
 
     if (!response.ok) {
+      const fallbackMessage = "Failed to update environment chains";
       throw new Error(
-        await readErrorMessage(response, "Failed to update environment chains"),
+        await readErrorMessage(response, fallbackMessage, fallbackMessage),
       );
     }
 
@@ -507,50 +460,6 @@ export function ApplicationDataProvider(props: ParentProps) {
       environmentId,
       environment.chains.filter((item) => item !== chain),
     );
-  };
-
-  const updateEnvironmentSettings = async (
-    environmentId: string,
-    settings: { enablePublicRpcs: boolean },
-  ) => {
-    const token = auth.token;
-    const id = applicationId();
-    const environment = environments().find(
-      (item) => item.id === environmentId,
-    );
-    if (!token || !id || !environment) {
-      throw new Error("Environment not found");
-    }
-
-    const response = await fetch(
-      `/api/Applications/${id}/Environments/${environmentId}/PublicRpcs`,
-      {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          enablePublicRpcs: settings.enablePublicRpcs,
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        await readErrorMessage(response, "Failed to update environment"),
-      );
-    }
-
-    setEnvironments((items) =>
-      items.map((item) =>
-        item.id === environmentId
-          ? { ...item, enablePublicRpcs: settings.enablePublicRpcs }
-          : item,
-      ),
-    );
-
-    await refreshRpcs();
   };
 
   createEffect(() => {
@@ -693,10 +602,8 @@ export function ApplicationDataProvider(props: ParentProps) {
     rpcsByEnvironment,
     refreshApplication,
     refreshRpcs,
-    refresh,
     addEnvironmentChain,
     removeEnvironmentChain,
-    updateEnvironmentSettings,
   };
 
   return (

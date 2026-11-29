@@ -74,7 +74,6 @@ export default function LoginPage() {
 
   const handleBack = () => {
     setPendingTwoFactor(null);
-    setPassword("");
     setError(null);
   };
 

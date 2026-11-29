@@ -1,5 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { useAuth } from "../lib/auth";
+import { createCopyFeedback } from "../lib/createCopyFeedback";
 import { readErrorMessage } from "../lib/error-groups";
 import CheckmarkIcon from "./icons/CheckmarkIcon";
 import CopyIcon from "./icons/CopyIcon";
@@ -20,8 +21,7 @@ export default function MnemonicSection(props: MnemonicSectionProps) {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [revealed, setRevealed] = createSignal(false);
-  const [copied, setCopied] = createSignal(false);
-  let copyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const mnemonicCopy = createCopyFeedback();
 
   const words = () => (mnemonic() ?? "").split(/\s+/).filter(Boolean);
   const displayWords = () =>
@@ -62,25 +62,12 @@ export default function MnemonicSection(props: MnemonicSectionProps) {
   const closeModal = () => {
     setOpen(false);
     setRevealed(false);
-    setCopied(false);
-    if (copyFeedbackTimer !== undefined) {
-      clearTimeout(copyFeedbackTimer);
-      copyFeedbackTimer = undefined;
-    }
+    mnemonicCopy.reset();
   };
 
   const handleCopy = () => {
     const value = mnemonic();
-    if (value === null) return;
-    void navigator.clipboard.writeText(value);
-    if (copyFeedbackTimer !== undefined) {
-      clearTimeout(copyFeedbackTimer);
-    }
-    setCopied(true);
-    copyFeedbackTimer = setTimeout(() => {
-      setCopied(false);
-      copyFeedbackTimer = undefined;
-    }, 2000);
+    if (value !== null) mnemonicCopy.copy(value);
   };
 
   return (
@@ -96,7 +83,7 @@ export default function MnemonicSection(props: MnemonicSectionProps) {
             onClick={() => void openModal()}
             title="View mnemonic"
             aria-label="View mnemonic"
-            class="btn btn-md btn-interactive btn-disabled btn-warning shrink-0"
+            class="btn btn-md btn-interactive btn-warning shrink-0"
           >
             <EyeIcon class="size-4" />
           </button>
@@ -104,9 +91,7 @@ export default function MnemonicSection(props: MnemonicSectionProps) {
       />
 
       <Modal open={open} onClose={closeModal}>
-        <h3
-          class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-        >
+        <h3 class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink">
           {mnemonic() === null ? "Loading…" : "Mnemonic"}
         </h3>
 
@@ -169,12 +154,12 @@ export default function MnemonicSection(props: MnemonicSectionProps) {
             disabled={loading() || mnemonic() === null}
             class="btn btn-md btn-interactive btn-disabled btn-primary"
           >
-            {copied() ? (
+            {mnemonicCopy.copied() ? (
               <CheckmarkIcon class="size-4 text-b-paper" />
             ) : (
               <CopyIcon class="size-4" />
             )}
-            {copied() ? "Copied" : "Copy"}
+            {mnemonicCopy.copied() ? "Copied" : "Copy"}
           </button>
         </div>
       </Modal>

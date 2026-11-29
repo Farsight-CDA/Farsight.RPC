@@ -4,27 +4,9 @@ import ColorPicker from "../components/ColorPicker";
 import NewResourcePage from "../components/NewResourcePage";
 import ListIcon from "../components/icons/ListIcon";
 import { useAuth } from "../lib/auth";
+import { readErrorMessage } from "../lib/error-groups";
 import { validateName } from "../lib/name-validation";
 import { useReferenceData } from "../lib/reference-data";
-
-async function readErrorMessage(
-  response: Response,
-  fallback: string,
-): Promise<string> {
-  try {
-    const data = (await response.json()) as {
-      message?: string;
-      errors?: Record<string, string[]>;
-    };
-    if (data.message && data.message !== "One or more errors occurred!")
-      return data.message;
-    const first = data.errors && Object.values(data.errors).flat()[0];
-    if (first) return first;
-  } catch {}
-  if (response.status === 409)
-    return "An application with this name already exists.";
-  return fallback;
-}
 
 export default function ApplicationNewPage() {
   const auth = useAuth();
@@ -69,7 +51,11 @@ export default function ApplicationNewPage() {
       });
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, "Failed to create application"),
+          await readErrorMessage(
+            response,
+            "Failed to create application",
+            "An application with this name already exists.",
+          ),
         );
       }
       const created = (await response.json()) as {

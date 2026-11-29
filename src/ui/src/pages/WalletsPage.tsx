@@ -3,7 +3,6 @@ import { createSignal, For, Show, createMemo } from "solid-js";
 import ArrowRightIcon from "../components/icons/ArrowRightIcon";
 import BackIcon from "../components/icons/BackIcon";
 import KeyIcon from "../components/icons/KeyIcon";
-import ListIcon from "../components/icons/ListIcon";
 import LoadingSpinner from "../components/LoadingSpinner";
 import SearchIcon from "../components/icons/SearchIcon";
 import WalletIcon from "../components/icons/WalletIcon";
@@ -19,7 +18,7 @@ export default function WalletsPage() {
   const [searchQuery, setSearchQuery] = createSignal("");
 
   const filteredWallets = createMemo(() => {
-    const list = wallets() ?? [];
+    const list = wallets();
     const query = searchQuery().toLowerCase().trim();
 
     if (query) {
@@ -28,9 +27,6 @@ export default function WalletsPage() {
 
     return list;
   });
-
-  const walletCount = createMemo(() => (wallets() ?? []).length);
-  const filteredCount = createMemo(() => filteredWallets().length);
 
   return (
     <main class="flex flex-1 flex-col items-center gap-8 px-4 sm:px-6 py-12 sm:py-16">
@@ -75,9 +71,7 @@ export default function WalletsPage() {
 
               {/* Filter Status */}
               <div class="mt-3 text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                <span>
-                  Showing {filteredCount()} of {walletCount()}
-                </span>
+                Showing {filteredWallets().length} of {wallets().length}
               </div>
             </div>
           </div>
@@ -145,7 +139,7 @@ export default function WalletsPage() {
                         </div>
 
                         {/* Arrow Indicator */}
-                        <div class="absolute bottom-5 right-5 opacity-0 group-hover:opacity-100 transition-all duration-200 transform translate-x-2 group-hover:translate-x-0">
+                        <div class="absolute bottom-5 right-5 opacity-0 group-hover:opacity-100 transition-all duration-200 translate-x-2 group-hover:translate-x-0">
                           <ArrowRightIcon class="size-5 text-b-accent" />
                         </div>
                       </div>
@@ -160,7 +154,7 @@ export default function WalletsPage() {
               when={
                 !walletsError() &&
                 walletsState() === "ready" &&
-                (wallets() ?? []).length === 0
+                wallets().length === 0
               }
             >
               <div class="flex flex-col items-center justify-center gap-3 py-12 border border-dashed border-b-border/50 bg-b-paper/20">
@@ -182,7 +176,7 @@ export default function WalletsPage() {
               when={
                 !walletsError() &&
                 walletsState() === "ready" &&
-                (wallets() ?? []).length > 0 &&
+                wallets().length > 0 &&
                 filteredWallets().length === 0
               }
             >

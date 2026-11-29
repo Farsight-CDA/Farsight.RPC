@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import {
   For,
   Show,
@@ -85,9 +84,8 @@ function EnvironmentSelector() {
   );
 }
 
-const ApplicationLayoutContent: ParentComponent = (props) => {
+const ApplicationLayout: ParentComponent = (props) => {
   const referenceData = useReferenceData();
-  const navigate = useNavigate();
   const params = useParams();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -247,10 +245,6 @@ const ApplicationLayoutContent: ParentComponent = (props) => {
       </div>
     </main>
   );
-};
-
-const ApplicationLayout: ParentComponent = (props) => {
-  return <ApplicationLayoutContent>{props.children}</ApplicationLayoutContent>;
 };
 
 export default ApplicationLayout;

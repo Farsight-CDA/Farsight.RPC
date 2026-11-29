@@ -85,7 +85,7 @@ export const NAMED_DERIVATION_PATHS: readonly NamedDerivationPath[] =
     ),
   }));
 
-export type NamedDerivationPathMatch = {
+type NamedDerivationPathMatch = {
   namedPath: NamedDerivationPath;
   index: number;
 };

@@ -10,10 +10,9 @@ import {
 type InlineNameEditProps = {
   value: Accessor<string>;
   onSave: (name: string) => Promise<void>;
-  disabled?: Accessor<boolean>;
-  label?: string;
-  editButtonTitle?: string;
-  inputId?: string;
+  label: string;
+  editButtonTitle: string;
+  inputId: string;
 };
 
 export default function InlineNameEdit(props: InlineNameEditProps) {
@@ -22,10 +21,7 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
-  const isDisabled = () => props.disabled?.() ?? false;
-
   const startEditing = () => {
-    if (isDisabled()) return;
     setError(null);
     setEditingName(props.value());
     setIsEditing(true);
@@ -38,8 +34,6 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
   };
 
   const handleSave = async () => {
-    if (isDisabled()) return;
-
     const name = editingName();
     const validationError = validateName(name);
     if (validationError) {
@@ -74,7 +68,7 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p class="text-xs font-bold uppercase tracking-widest text-b-ink/50 mb-1">
-              {props.label ?? "Name"}
+              {props.label}
             </p>
             <p class="font-['Anton',sans-serif] text-2xl tracking-wide text-b-ink">
               {props.value()}
@@ -83,9 +77,8 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
           <button
             type="button"
             onClick={startEditing}
-            disabled={isDisabled()}
-            class="btn btn-md btn-interactive btn-disabled btn-secondary shrink-0"
-            title={props.editButtonTitle ?? "Rename"}
+            class="btn btn-md btn-interactive btn-secondary shrink-0"
+            title={props.editButtonTitle}
           >
             <PencilIcon class="size-4" />
           </button>
@@ -95,13 +88,13 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-2">
           <label
-            for={props.inputId ?? "edit-name"}
+            for={props.inputId}
             class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
           >
-            {props.label ?? "Name"}
+            {props.label}
           </label>
           <input
-            id={props.inputId ?? "edit-name"}
+            id={props.inputId}
             type="text"
             required
             pattern={nameValidationPattern}
@@ -129,7 +122,7 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
           <button
             type="button"
             onClick={cancelEditing}
-            disabled={loading() || isDisabled()}
+            disabled={loading()}
             class="btn btn-md btn-interactive btn-disabled btn-secondary"
           >
             Cancel
@@ -137,7 +130,7 @@ export default function InlineNameEdit(props: InlineNameEditProps) {
           <button
             type="button"
             onClick={() => void handleSave()}
-            disabled={loading() || isDisabled()}
+            disabled={loading()}
             class="btn btn-md btn-interactive btn-disabled btn-primary"
           >
             <Show when={loading()}>

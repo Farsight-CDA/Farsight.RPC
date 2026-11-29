@@ -7,9 +7,10 @@ import EnvironmentIcon from "../components/icons/EnvironmentIcon";
 import PencilIcon from "../components/icons/PencilIcon";
 import RpcIcon from "../components/icons/RpcIcon";
 import TrashIcon from "../components/icons/TrashIcon";
+import Modal from "../components/Modal";
 
-import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
 import { useAuth } from "../lib/auth";
+import { readErrorMessage } from "../lib/error-groups";
 import {
   nameValidationHint,
   nameValidationPattern,
@@ -20,27 +21,6 @@ import {
   useApplicationData,
   type ApplicationEnvironmentSummary,
 } from "../lib/application-data";
-import { useEscapeKey } from "../lib/useEscapeKey";
-
-async function readErrorMessage(
-  response: Response,
-  fallback: string,
-  conflictHint?: string,
-): Promise<string> {
-  try {
-    const data = (await response.json()) as {
-      message?: string;
-      errors?: Record<string, string[]>;
-    };
-    if (data.message && data.message !== "One or more errors occurred!")
-      return data.message;
-    const first = data.errors && Object.values(data.errors).flat()[0];
-    if (first) return first;
-  } catch {}
-  if (response.status === 409)
-    return conflictHint ?? "An application with this name already exists.";
-  return fallback;
-}
 
 export default function ApplicationEnvironmentsPage() {
   const auth = useAuth();
@@ -68,7 +48,7 @@ export default function ApplicationEnvironmentsPage() {
     rpcsByEnvironment()[environmentId]?.length ?? 0;
 
   const getActiveChainCount = (environment: ApplicationEnvironmentSummary) =>
-    new Set(environment.chains ?? []).size;
+    new Set(environment.chains).size;
 
   const [environmentModalOpen, setEnvironmentModalOpen] = createSignal(false);
   const [newEnvironmentName, setNewEnvironmentName] = createSignal("");
@@ -118,21 +98,17 @@ export default function ApplicationEnvironmentsPage() {
     setEditEnvironmentModalOpen(true);
   };
 
-  const closeEditEnvironmentModal = () => {
-    if (editEnvironmentLoading()) return;
+  const resetEditEnvironmentModal = () => {
     setEditEnvironmentModalOpen(false);
     setEnvironmentToEdit(null);
     setEditEnvironmentName("");
     setEditEnvironmentEnablePublicRpcs(false);
   };
 
-  useEscapeKey(environmentModalOpen, closeEnvironmentModal);
-  useEscapeKey(editEnvironmentModalOpen, closeEditEnvironmentModal);
-
-  const environmentModalBackdropHandlers =
-    createModalBackdropHandlers(closeEnvironmentModal);
-  const editEnvironmentModalBackdropHandlers =
-    createModalBackdropHandlers(closeEditEnvironmentModal);
+  const closeEditEnvironmentModal = () => {
+    if (editEnvironmentLoading()) return;
+    resetEditEnvironmentModal();
+  };
 
   const handleCreateEnvironment = async (e: SubmitEvent) => {
     e.preventDefault();
@@ -196,12 +172,8 @@ export default function ApplicationEnvironmentsPage() {
     const nameChanged = environment.name !== name;
     const publicRpcsChanged = environment.enablePublicRpcs !== enablePublicRpcs;
 
-    // Skip API calls if nothing has changed
     if (!nameChanged && !publicRpcsChanged) {
-      setEditEnvironmentModalOpen(false);
-      setEnvironmentToEdit(null);
-      setEditEnvironmentName("");
-      setEditEnvironmentEnablePublicRpcs(false);
+      resetEditEnvironmentModal();
       return;
     }
 
@@ -249,15 +221,13 @@ export default function ApplicationEnvironmentsPage() {
             await readErrorMessage(
               response,
               "Failed to update public RPC discovery",
+              "An application with this name already exists.",
             ),
           );
         }
       }
 
-      setEditEnvironmentModalOpen(false);
-      setEnvironmentToEdit(null);
-      setEditEnvironmentName("");
-      setEditEnvironmentEnablePublicRpcs(false);
+      resetEditEnvironmentModal();
       await applicationData.refreshApplication();
     } catch (err) {
       setEditEnvironmentError(
@@ -294,7 +264,11 @@ export default function ApplicationEnvironmentsPage() {
       );
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, "Failed to delete environment"),
+          await readErrorMessage(
+            response,
+            "Failed to delete environment",
+            "An application with this name already exists.",
+          ),
         );
       }
       if (environmentToEdit()?.id === environment.id) {
@@ -492,215 +466,195 @@ export default function ApplicationEnvironmentsPage() {
         </section>
       </div>
 
-      <Show when={environmentModalOpen()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...environmentModalBackdropHandlers}
+      <Modal
+        open={environmentModalOpen}
+        onClose={closeEnvironmentModal}
+        labelledBy="new-environment-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
+          Create
+        </p>
+        <h3
+          id="new-environment-title"
+          class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-environment-title"
-            class="w-full max-w-md border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-              Create
-            </p>
-            <h3
-              id="new-environment-title"
-              class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-            >
-              New environment
-            </h3>
+          New environment
+        </h3>
 
-            <form
-              onSubmit={handleCreateEnvironment}
-              class="flex flex-col gap-6"
-            >
-              <div class="flex flex-col gap-2">
-                <label
-                  for="new-environment-name"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Name
-                </label>
-                <input
-                  id="new-environment-name"
-                  type="text"
-                  required
-                  pattern={nameValidationPattern}
-                  value={newEnvironmentName()}
-                  onInput={(e) => {
-                    setNewEnvironmentName(e.currentTarget.value);
-                    setCreateEnvironmentError(null);
-                  }}
-                  class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                  placeholder="DEV"
-                  title={nameValidationHint}
-                  autocomplete="off"
-                />
-                <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                  {nameValidationHint}
-                </p>
-              </div>
-
-              <Show when={createEnvironmentError()}>
-                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                  {createEnvironmentError()}
-                </p>
-              </Show>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={closeEnvironmentModal}
-                  disabled={createEnvironmentLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createEnvironmentLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-primary"
-                >
-                  <Show when={createEnvironmentLoading()}>
-                    <LoadingSpinner class="size-3.5 text-b-paper" />
-                  </Show>
-                  {createEnvironmentLoading() ? "Creating…" : "Create"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={editEnvironmentModalOpen()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...editEnvironmentModalBackdropHandlers}
+        <form
+          onSubmit={handleCreateEnvironment}
+          class="flex flex-col gap-6"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-environment-title"
-            class="w-full max-w-md border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-              Edit
-            </p>
-            <h3
-              id="edit-environment-title"
-              class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+          <div class="flex flex-col gap-2">
+            <label
+              for="new-environment-name"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
             >
-              Edit environment
-            </h3>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleUpdateEnvironment();
+              Name
+            </label>
+            <input
+              id="new-environment-name"
+              type="text"
+              required
+              pattern={nameValidationPattern}
+              value={newEnvironmentName()}
+              onInput={(e) => {
+                setNewEnvironmentName(e.currentTarget.value);
+                setCreateEnvironmentError(null);
               }}
-              class="flex flex-col gap-6"
-            >
-              <div class="flex flex-col gap-2">
-                <label
-                  for="edit-environment-name"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Name
-                </label>
-                <input
-                  id="edit-environment-name"
-                  type="text"
-                  required
-                  pattern={nameValidationPattern}
-                  value={editEnvironmentName()}
-                  onInput={(e) => {
-                    setEditEnvironmentName(e.currentTarget.value);
-                    setEditEnvironmentError(null);
-                  }}
-                  class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                  placeholder="DEV"
-                  title={nameValidationHint}
-                  autocomplete="off"
-                />
-                <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                  {nameValidationHint}
-                </p>
-              </div>
-
-              <div class="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditEnvironmentEnablePublicRpcs(
-                      (value) => !value,
-                    );
-                    setEditEnvironmentError(null);
-                  }}
-                  disabled={editEnvironmentLoading()}
-                  class={`inline-flex w-full items-center justify-between border px-4 py-3 text-left transition-all duration-200 ${
-                    editEnvironmentEnablePublicRpcs()
-                      ? "border-b-accent bg-b-accent/10 text-b-ink"
-                      : "border-b-border bg-b-paper text-b-ink/70 hover:border-b-border-hover"
-                  } disabled:cursor-not-allowed disabled:opacity-50`}
-                >
-                  <span class="text-xs font-bold uppercase tracking-widest">
-                    Public RPC Discovery
-                  </span>
-                  <div
-                    class={`flex size-5 shrink-0 items-center justify-center border transition-all duration-200 ${
-                      editEnvironmentEnablePublicRpcs()
-                        ? "border-b-accent bg-b-accent"
-                        : "border-b-border bg-b-field"
-                    }`}
-                  >
-                    <Show when={editEnvironmentEnablePublicRpcs()}>
-                      <CheckmarkIcon class="size-3.5 text-b-paper" />
-                    </Show>
-                  </div>
-                </button>
-                <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                  Allow public RPC endpoints to be discovered for this
-                  environment.
-                </p>
-              </div>
-
-              <Show when={editEnvironmentError()}>
-                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                  {editEnvironmentError()}
-                </p>
-              </Show>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={closeEditEnvironmentModal}
-                  disabled={editEnvironmentLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editEnvironmentLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-primary"
-                >
-                  <Show when={editEnvironmentLoading()}>
-                    <LoadingSpinner class="size-3.5 text-b-paper" />
-                  </Show>
-                  {editEnvironmentLoading() ? "Saving…" : "Save"}
-                </button>
-              </div>
-            </form>
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+              placeholder="DEV"
+              title={nameValidationHint}
+              autocomplete="off"
+            />
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              {nameValidationHint}
+            </p>
           </div>
-        </div>
-      </Show>
+
+          <Show when={createEnvironmentError()}>
+            <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+              {createEnvironmentError()}
+            </p>
+          </Show>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeEnvironmentModal}
+              disabled={createEnvironmentLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createEnvironmentLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-primary"
+            >
+              <Show when={createEnvironmentLoading()}>
+                <LoadingSpinner class="size-3.5 text-b-paper" />
+              </Show>
+              {createEnvironmentLoading() ? "Creating…" : "Create"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={editEnvironmentModalOpen}
+        onClose={closeEditEnvironmentModal}
+        labelledBy="edit-environment-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
+          Edit
+        </p>
+        <h3
+          id="edit-environment-title"
+          class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+        >
+          Edit environment
+        </h3>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleUpdateEnvironment();
+          }}
+          class="flex flex-col gap-6"
+        >
+          <div class="flex flex-col gap-2">
+            <label
+              for="edit-environment-name"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
+            >
+              Name
+            </label>
+            <input
+              id="edit-environment-name"
+              type="text"
+              required
+              pattern={nameValidationPattern}
+              value={editEnvironmentName()}
+              onInput={(e) => {
+                setEditEnvironmentName(e.currentTarget.value);
+                setEditEnvironmentError(null);
+              }}
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+              placeholder="DEV"
+              title={nameValidationHint}
+              autocomplete="off"
+            />
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              {nameValidationHint}
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditEnvironmentEnablePublicRpcs(
+                  (value) => !value,
+                );
+                setEditEnvironmentError(null);
+              }}
+              disabled={editEnvironmentLoading()}
+              class={`inline-flex w-full items-center justify-between border px-4 py-3 text-left transition-all duration-200 ${
+                editEnvironmentEnablePublicRpcs()
+                  ? "border-b-accent bg-b-accent/10 text-b-ink"
+                  : "border-b-border bg-b-paper text-b-ink/70 hover:border-b-border-hover"
+              } disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              <span class="text-xs font-bold uppercase tracking-widest">
+                Public RPC Discovery
+              </span>
+              <div
+                class={`flex size-5 shrink-0 items-center justify-center border transition-all duration-200 ${
+                  editEnvironmentEnablePublicRpcs()
+                    ? "border-b-accent bg-b-accent"
+                    : "border-b-border bg-b-field"
+                }`}
+              >
+                <Show when={editEnvironmentEnablePublicRpcs()}>
+                  <CheckmarkIcon class="size-3.5 text-b-paper" />
+                </Show>
+              </div>
+            </button>
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              Allow public RPC endpoints to be discovered for this
+              environment.
+            </p>
+          </div>
+
+          <Show when={editEnvironmentError()}>
+            <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+              {editEnvironmentError()}
+            </p>
+          </Show>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeEditEnvironmentModal}
+              disabled={editEnvironmentLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editEnvironmentLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-primary"
+            >
+              <Show when={editEnvironmentLoading()}>
+                <LoadingSpinner class="size-3.5 text-b-paper" />
+              </Show>
+              {editEnvironmentLoading() ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

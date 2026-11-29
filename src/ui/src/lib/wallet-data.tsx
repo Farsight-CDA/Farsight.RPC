@@ -50,7 +50,6 @@ type ListController<T> = {
 };
 
 type WalletDataContextValue = {
-  walletId: Accessor<string | undefined>;
   privateKeys: ListController<WalletPrivateKeySummary>;
   privateKeyGroups: ListController<WalletPrivateKeyGroupSummary>;
   refresh: () => Promise<void>;
@@ -272,7 +271,6 @@ export function WalletDataProvider(props: ParentProps) {
   };
 
   const value: WalletDataContextValue = {
-    walletId,
     privateKeys: {
       data: privateKeys,
       state: privateKeysState,

@@ -1,9 +1,5 @@
-import {
-  Router,
-  Route,
-  Navigate,
-  type RouteSectionProps,
-} from "@solidjs/router";
+import { Router, Route, Navigate, type RouteSectionProps } from "@solidjs/router";
+import type { Component } from "solid-js";
 import { AuthProvider, type AuthState } from "./lib/auth";
 import RequireAuth from "./components/RequireAuth";
 import LoginPage from "./pages/LoginPage";
@@ -35,6 +31,14 @@ import WalletLayout from "./pages/WalletLayout";
 import WalletGeneralPage from "./pages/WalletGeneralPage";
 import WalletPrivateKeysPage from "./pages/WalletPrivateKeysPage";
 import WalletPrivateKeyGroupsPage from "./pages/WalletPrivateKeyGroupsPage";
+
+function requireAuth(Page: Component) {
+  return () => (
+    <RequireAuth>
+      <Page />
+    </RequireAuth>
+  );
+}
 
 function ApplicationShell(props: RouteSectionProps) {
   return (
@@ -76,56 +80,14 @@ export default function App(props: AppProps) {
         initialData={props.initialReferenceData}
         initialToken={props.initialAuthState?.token ?? null}
       >
-        <Router root={(routeProps) => <>{routeProps.children}</>}>
+        <Router>
           <Route path="/login" component={LoginPage} />
-          <Route
-            path="/"
-            component={() => (
-              <RequireAuth>
-                <HomePage />
-              </RequireAuth>
-            )}
-          />
-          <Route
-            path="/applications"
-            component={() => (
-              <RequireAuth>
-                <DashboardPage />
-              </RequireAuth>
-            )}
-          />
-          <Route
-            path="/account"
-            component={() => (
-              <RequireAuth>
-                <AccountPage />
-              </RequireAuth>
-            )}
-          />
-          <Route
-            path="/applications/new"
-            component={() => (
-              <RequireAuth>
-                <ApplicationNewPage />
-              </RequireAuth>
-            )}
-          />
-          <Route
-            path="/wallets"
-            component={() => (
-              <RequireAuth>
-                <WalletsPage />
-              </RequireAuth>
-            )}
-          />
-          <Route
-            path="/wallets/new"
-            component={() => (
-              <RequireAuth>
-                <WalletNewPage />
-              </RequireAuth>
-            )}
-          />
+          <Route path="/" component={requireAuth(HomePage)} />
+          <Route path="/applications" component={requireAuth(DashboardPage)} />
+          <Route path="/account" component={requireAuth(AccountPage)} />
+          <Route path="/applications/new" component={requireAuth(ApplicationNewPage)} />
+          <Route path="/wallets" component={requireAuth(WalletsPage)} />
+          <Route path="/wallets/new" component={requireAuth(WalletNewPage)} />
           <Route path="/wallets/:walletId" component={WalletShell}>
             <Route path="/" component={WalletGeneralPage} />
             <Route path="/general" component={WalletGeneralPage} />
@@ -135,22 +97,8 @@ export default function App(props: AppProps) {
               component={WalletPrivateKeyGroupsPage}
             />
           </Route>
-          <Route
-            path="/errors"
-            component={() => (
-              <RequireAuth>
-                <ErrorGroupsPage />
-              </RequireAuth>
-            )}
-          />
-          <Route
-            path="/errors/new"
-            component={() => (
-              <RequireAuth>
-                <ErrorGroupNewPage />
-              </RequireAuth>
-            )}
-          />
+          <Route path="/errors" component={requireAuth(ErrorGroupsPage)} />
+          <Route path="/errors/new" component={requireAuth(ErrorGroupNewPage)} />
           <Route path="/errors/:groupId" component={ErrorGroupShell}>
             <Route path="/" component={ErrorGroupGeneralPage} />
             <Route path="/general" component={ErrorGroupGeneralPage} />

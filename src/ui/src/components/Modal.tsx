@@ -2,12 +2,22 @@ import { Show, type Accessor, type JSX } from "solid-js";
 import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
 import { useEscapeKey } from "../lib/useEscapeKey";
 
+const toneBorder = {
+  danger: "border-red-500/30",
+  warning: "border-amber-500/30",
+};
+
 type ModalProps = {
   open: Accessor<boolean>;
   onClose: () => void;
   children: JSX.Element;
-  danger?: boolean;
+  tone?: keyof typeof toneBorder;
+  /** Wider, vertically scrollable dialog for long forms. */
+  wide?: boolean;
+  /** Overrides the default `z-50` of the overlay. */
   zClass?: string;
+  labelledBy?: string;
+  class?: string;
 };
 
 export default function Modal(props: ModalProps) {
@@ -17,16 +27,21 @@ export default function Modal(props: ModalProps) {
   return (
     <Show when={props.open()}>
       <div
-        class={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8 ${props.zClass ?? ""}`}
+        class={`fixed inset-0 ${props.zClass ?? "z-50"} flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8`}
         role="presentation"
         {...backdropHandlers}
       >
         <div
           role="dialog"
           aria-modal="true"
-          class={`w-full max-w-md border ${
-            props.danger ? "border-red-500/30" : "border-b-border"
-          } bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]`}
+          aria-labelledby={props.labelledBy}
+          class={`w-full border ${
+            props.tone ? toneBorder[props.tone] : "border-b-border"
+          } ${
+            props.wide
+              ? "max-h-[calc(100vh-4rem)] max-w-lg overflow-y-auto"
+              : "max-w-md"
+          } bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)] ${props.class ?? ""}`}
           onClick={(e) => e.stopPropagation()}
         >
           {props.children}

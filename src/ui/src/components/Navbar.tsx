@@ -1,9 +1,15 @@
 import { A, useLocation, useNavigate } from "@solidjs/router";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { useAuth } from "../lib/auth";
 import { useEscapeKey } from "../lib/useEscapeKey";
 import ChevronDownIcon from "./icons/ChevronDownIcon";
 import UserIcon from "./icons/UserIcon";
+
+const navLinks = [
+  { href: "/applications", label: "Applications" },
+  { href: "/wallets", label: "Wallets" },
+  { href: "/errors", label: "Errors" },
+];
 
 export default function Navbar() {
   const auth = useAuth();
@@ -36,10 +42,7 @@ export default function Navbar() {
     navigate("/account");
   };
 
-  const isActive = (path: string) => {
-    if (path === "/") return location.pathname === "/";
-    return location.pathname.startsWith(path);
-  };
+  const isActive = (path: string) => location.pathname.startsWith(path);
 
   return (
     <header class="flex h-16 shrink-0 items-center justify-between border-b border-b-border bg-b-paper/90 backdrop-blur-md px-6 sticky top-0 z-40">
@@ -51,36 +54,20 @@ export default function Navbar() {
       </span>
 
       <div class="flex items-center gap-1">
-        <A
-          href="/applications"
-          class={`px-4 py-2 text-xs font-bold uppercase tracking-widest transition-all duration-200 ${
-            isActive("/applications")
-              ? "text-b-accent border-b-2 border-b-accent -mb-[1px]"
-              : "text-b-ink/50 hover:text-b-ink"
-          }`}
-        >
-          Applications
-        </A>
-        <A
-          href="/wallets"
-          class={`px-4 py-2 text-xs font-bold uppercase tracking-widest transition-all duration-200 ${
-            isActive("/wallets")
-              ? "text-b-accent border-b-2 border-b-accent -mb-[1px]"
-              : "text-b-ink/50 hover:text-b-ink"
-          }`}
-        >
-          Wallets
-        </A>
-        <A
-          href="/errors"
-          class={`px-4 py-2 text-xs font-bold uppercase tracking-widest transition-all duration-200 ${
-            isActive("/errors")
-              ? "text-b-accent border-b-2 border-b-accent -mb-[1px]"
-              : "text-b-ink/50 hover:text-b-ink"
-          }`}
-        >
-          Errors
-        </A>
+        <For each={navLinks}>
+          {(link) => (
+            <A
+              href={link.href}
+              class={`px-4 py-2 text-xs font-bold uppercase tracking-widest transition-all duration-200 ${
+                isActive(link.href)
+                  ? "text-b-accent border-b-2 border-b-accent -mb-[1px]"
+                  : "text-b-ink/50 hover:text-b-ink"
+              }`}
+            >
+              {link.label}
+            </A>
+          )}
+        </For>
       </div>
 
       <div class="relative" ref={menuRef}>
@@ -90,7 +77,7 @@ export default function Navbar() {
           aria-haspopup="menu"
           aria-expanded={menuOpen()}
           aria-label="Account menu"
-          class={`btn btn-interactive flex size-9 items-center justify-center border transition-all duration-200 ${
+          class={`btn btn-interactive flex size-9 border ${
             isActive("/account")
               ? "border-b-accent/50 bg-b-accent/10 text-b-accent"
               : "border-b-border bg-b-field text-b-ink/70 hover:border-b-border-hover hover:bg-b-stripe hover:text-b-ink"
@@ -127,7 +114,7 @@ export default function Navbar() {
                 type="button"
                 role="menuitem"
                 onClick={handleLogout}
-                class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-b-ink/70 hover:bg-b-stripe hover:text-b-ink transition-colors duration-200"
+                class="flex w-full items-center px-4 py-2.5 text-left text-xs font-bold uppercase tracking-widest text-b-ink/70 hover:bg-b-stripe hover:text-b-ink transition-colors duration-200"
               >
                 Log out
               </button>

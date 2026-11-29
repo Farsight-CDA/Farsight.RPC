@@ -4,7 +4,10 @@ import NewResourcePage from "../components/NewResourcePage";
 import ErrorGroupIcon from "../components/icons/ErrorGroupIcon";
 import { useAuth } from "../lib/auth";
 import { validateName } from "../lib/name-validation";
-import { useReferenceData } from "../lib/reference-data";
+import {
+  useReferenceData,
+  type RpcErrorGroupSummary,
+} from "../lib/reference-data";
 import { ACTION_OPTIONS, readErrorMessage } from "../lib/error-groups";
 
 export default function ErrorGroupNewPage() {
@@ -51,19 +54,10 @@ export default function ErrorGroupNewPage() {
       });
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(
-            response,
-            "Failed to create error group",
-            "An error group with this name already exists.",
-          ),
+          await readErrorMessage(response, "Failed to create error group"),
         );
       }
-      const created = (await response.json()) as {
-        id: string;
-        name: string;
-        action: string;
-        errors: string[];
-      };
+      const created = (await response.json()) as RpcErrorGroupSummary;
       referenceData.addErrorGroup(created);
       navigate(`/errors/${created.id}`);
     } catch (err) {

@@ -358,7 +358,7 @@ export default function WalletPrivateKeyGroupsPage() {
         onClose={() => {
           if (!deleteLoading()) setGroupToDelete(null);
         }}
-        danger
+        tone="danger"
       >
         <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
           Confirm Deletion

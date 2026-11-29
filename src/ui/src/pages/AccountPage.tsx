@@ -1,11 +1,10 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import KeyIcon from "../components/icons/KeyIcon";
 import LoadingSpinner from "../components/LoadingSpinner";
+import Modal from "../components/Modal";
 import TrashIcon from "../components/icons/TrashIcon";
 import UserIcon from "../components/icons/UserIcon";
 import { useAuth } from "../lib/auth";
-import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
-import { useEscapeKey } from "../lib/useEscapeKey";
 import {
   isWebAuthnSupported,
   serializeAttestation,
@@ -24,7 +23,6 @@ interface SecurityKey {
 async function readErrorMessage(
   response: Response,
   fallback: string,
-  conflictHint?: string,
 ): Promise<string> {
   try {
     const data = (await response.json()) as {
@@ -37,7 +35,7 @@ async function readErrorMessage(
     if (first) return first;
   } catch {}
   if (response.status === 409)
-    return conflictHint ?? "This security key is already registered.";
+    return "This security key is already registered.";
   return fallback;
 }
 
@@ -157,7 +155,6 @@ export default function AccountPage() {
           await readErrorMessage(
             registerResponse,
             "Failed to register security key",
-            "This security key is already registered.",
           ),
         );
       }
@@ -204,8 +201,6 @@ export default function AccountPage() {
   const closeRemoveModal = () => {
     if (!removeLoading()) setKeyToRemove(null);
   };
-  useEscapeKey(removeModalOpen, closeRemoveModal);
-  const removeKeyBackdropHandlers = createModalBackdropHandlers(closeRemoveModal);
 
   return (
     <>
@@ -360,20 +355,15 @@ export default function AccountPage() {
         </div>
       </main>
 
-      <Show when={keyToRemove()} keyed>
-        {(key) => (
-          <div
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-            role="presentation"
-            {...removeKeyBackdropHandlers}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="remove-security-key-title"
-              class="w-full max-w-md border border-red-500/30 bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-              onClick={(e) => e.stopPropagation()}
-            >
+      <Modal
+        open={removeModalOpen}
+        onClose={closeRemoveModal}
+        tone="danger"
+        labelledBy="remove-security-key-title"
+      >
+        <Show when={keyToRemove()} keyed>
+          {(key) => (
+            <>
               <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
                 Confirm Removal
               </p>
@@ -422,10 +412,10 @@ export default function AccountPage() {
                   {removeLoading() ? "Removing…" : "Remove"}
                 </button>
               </div>
-            </div>
-          </div>
-        )}
-      </Show>
+            </>
+          )}
+        </Show>
+      </Modal>
     </>
   );
 }

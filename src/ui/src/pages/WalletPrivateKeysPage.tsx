@@ -20,6 +20,7 @@ import PencilIcon from "../components/icons/PencilIcon";
 import PlusIcon from "../components/icons/PlusIcon";
 import TrashIcon from "../components/icons/TrashIcon";
 import { useAuth } from "../lib/auth";
+import { createCopyFeedback } from "../lib/createCopyFeedback";
 import {
   createNamedDerivationPath,
   derivationPathHint,
@@ -112,58 +113,43 @@ function GroupPickerButtons(props: {
   disabled?: boolean;
 }) {
   return (
-    <>
-      <Show
-        when={props.groups().length > 0}
-        fallback={
-          <p class="text-xs font-semibold text-b-ink/45">
-            No groups yet. Create one in the Key Groups tab.
-          </p>
-        }
-      >
-        <div class="flex flex-wrap gap-1.5">
-          <For each={props.groups()}>
-            {(group) => (
-              <button
-                type="button"
-                disabled={props.disabled}
-                onClick={() => props.onToggle(group.id)}
-                class={`h-8 border px-3 text-[0.65rem] font-bold uppercase tracking-widest transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-b-accent/40 disabled:opacity-40 disabled:cursor-not-allowed ${
-                  props.selectedGroupId() === group.id
-                    ? "border-b-accent bg-b-accent text-b-paper"
-                    : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
-                }`}
-              >
-                {group.name}
-              </button>
-            )}
-          </For>
-        </div>
-      </Show>
-    </>
+    <Show
+      when={props.groups().length > 0}
+      fallback={
+        <p class="text-xs font-semibold text-b-ink/45">
+          No groups yet. Create one in the Key Groups tab.
+        </p>
+      }
+    >
+      <div class="flex flex-wrap gap-1.5">
+        <For each={props.groups()}>
+          {(group) => (
+            <button
+              type="button"
+              disabled={props.disabled}
+              onClick={() => props.onToggle(group.id)}
+              class={`h-8 border px-3 text-[0.65rem] font-bold uppercase tracking-widest transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-b-accent/40 disabled:opacity-40 disabled:cursor-not-allowed ${
+                props.selectedGroupId() === group.id
+                  ? "border-b-accent bg-b-accent text-b-paper"
+                  : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
+              }`}
+            >
+              {group.name}
+            </button>
+          )}
+        </For>
+      </div>
+    </Show>
   );
 }
 
 function CopyAddressButton(props: { address: string }) {
-  const [copied, setCopied] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const handleCopy = () => {
-    void navigator.clipboard.writeText(props.address);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    setCopied(true);
-    timer = setTimeout(() => {
-      setCopied(false);
-      timer = undefined;
-    }, 2000);
-  };
+  const { copied, copy } = createCopyFeedback();
 
   return (
     <button
       type="button"
-      onClick={handleCopy}
+      onClick={() => copy(props.address)}
       class="inline-flex size-6 shrink-0 items-center justify-center rounded border border-b-border bg-b-field text-b-ink transition-all duration-200 hover:border-b-border-hover hover:bg-b-stripe focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-b-accent"
       title={copied() ? "Copied" : "Copy address"}
     >
@@ -295,8 +281,8 @@ export default function WalletPrivateKeysPage() {
   const [pkError, setPkError] = createSignal<string | null>(null);
   const [pkLoading, setPkLoading] = createSignal(false);
 
-  const createNamedPath = createMemo(
-    () => getNamedDerivationPath(createMode()) ?? null,
+  const createNamedPath = createMemo(() =>
+    getNamedDerivationPath(createMode()),
   );
 
   // Create API key modal
@@ -360,7 +346,6 @@ export default function WalletPrivateKeysPage() {
   const closeCreatePkModal = () => {
     if (pkLoading()) return;
     setCreatePkOpen(false);
-    setPkError(null);
   };
 
   const handleCreatePrivateKey = async (e: SubmitEvent) => {
@@ -372,7 +357,7 @@ export default function WalletPrivateKeysPage() {
     let addressFormat: AddressFormat;
     let path: string;
 
-    const namedPath = getNamedDerivationPath(createMode());
+    const namedPath = createNamedPath();
     if (namedPath) {
       const indexError = validateDerivationIndex(pkIndex());
       if (indexError) {
@@ -470,8 +455,6 @@ export default function WalletPrivateKeysPage() {
   const closeCreateKeyModal = () => {
     if (createKeyLoading()) return;
     setCreateKeyOpen(false);
-    setCreateKeyError(null);
-    setNewKeyName("");
   };
 
   const handleCreateApiKey = async (e: SubmitEvent) => {
@@ -519,7 +502,6 @@ export default function WalletPrivateKeysPage() {
       });
       void walletData.refresh();
       setCreateKeyOpen(false);
-      setNewKeyName("");
       setCreatedApiKey(created.key);
     } catch (err) {
       setCreateKeyError(
@@ -540,8 +522,6 @@ export default function WalletPrivateKeysPage() {
   const cancelEditingApiKey = () => {
     if (editKeyLoading()) return;
     setEditingApiKeyId(null);
-    setEditingApiKeyName("");
-    setEditKeyError(null);
   };
 
   const handleRenameApiKey = async (apiKey: WalletApiKeySummary) => {
@@ -582,7 +562,6 @@ export default function WalletPrivateKeysPage() {
       }
       walletData.renameApiKey(pkId, apiKey.id, name);
       setEditingApiKeyId(null);
-      setEditingApiKeyName("");
       void walletData.refresh();
     } catch (err) {
       setEditKeyError(
@@ -669,8 +648,6 @@ export default function WalletPrivateKeysPage() {
   const closeGroupModal = () => {
     if (pkGroupEditLoading()) return;
     setPkGroupTarget(null);
-    setPkGroupSelection("");
-    setPkGroupEditError(null);
   };
 
   const handleSaveKeyGroup = async () => {
@@ -704,7 +681,6 @@ export default function WalletPrivateKeysPage() {
       }
       walletData.assignPrivateKeyGroup(pk.id, pkGroupSelection());
       setPkGroupTarget(null);
-      setPkGroupSelection("");
       void walletData.refresh();
     } catch (err) {
       setPkGroupEditError(
@@ -1259,15 +1235,13 @@ export default function WalletPrivateKeysPage() {
                 autocomplete="off"
                 autofocus
               />
-              <Show when={createNamedPath()}>
-                <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                  Derives {createNamedPath()!.prefix}
-                  {`{index}`}
-                  {createNamedPath()!.hardenedIndex ? "'" : ""}
-                  {createNamedPath()!.suffix} on {createNamedPath()!.curve} (
-                  {createNamedPath()!.description})
-                </p>
-              </Show>
+              <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+                Derives {createNamedPath()!.prefix}
+                {`{index}`}
+                {createNamedPath()!.hardenedIndex ? "'" : ""}
+                {createNamedPath()!.suffix} on {createNamedPath()!.curve} (
+                {createNamedPath()!.description})
+              </p>
             </div>
           </Show>
 
@@ -1398,7 +1372,7 @@ export default function WalletPrivateKeysPage() {
         onClose={() => {
           if (!deletePkLoading()) setPkToDelete(null);
         }}
-        danger
+        tone="danger"
       >
         <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
           Confirm Deletion
@@ -1457,7 +1431,7 @@ export default function WalletPrivateKeysPage() {
         onClose={() => {
           if (!deleteKeyLoading()) setApiKeyToDelete(null);
         }}
-        danger
+        tone="danger"
         zClass="z-[60]"
       >
         <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">

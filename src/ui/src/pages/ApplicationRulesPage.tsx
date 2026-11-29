@@ -1,5 +1,12 @@
 import { Accessor, createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import LoadingSpinner from "../components/LoadingSpinner";
+import Modal from "../components/Modal";
+import {
+  allRpcCapabilities,
+  formatRpcCapability,
+  rpcCapabilityStyle,
+  type RpcCapability,
+} from "../components/RpcCapabilitiesField";
 import RuleIcon from "../components/icons/RuleIcon";
 import CheckmarkIcon from "../components/icons/CheckmarkIcon";
 import ChevronDownIcon from "../components/icons/ChevronDownIcon";
@@ -25,81 +32,6 @@ import {
   nameValidationPattern,
   validateName,
 } from "../lib/name-validation";
-
-const allCapabilities: RpcCapability[] = [
-  "Archive",
-  "DebugApi",
-  "DebugJsTracers",
-  "TracingApi",
-  "StateOverrides",
-  "BlockOverrides",
-  "Subscriptions",
-  "GetLogs",
-  "SendRawTransaction",
-  "CreateAccessList",
-];
-
-type RpcCapability =
-  | "Archive"
-  | "DebugApi"
-  | "DebugJsTracers"
-  | "TracingApi"
-  | "StateOverrides"
-  | "BlockOverrides"
-  | "Subscriptions"
-  | "GetLogs"
-  | "SendRawTransaction"
-  | "CreateAccessList";
-
-function formatCapability(capability: RpcCapability): string {
-  switch (capability) {
-    case "DebugApi":
-      return "Debug API";
-    case "DebugJsTracers":
-      return "Debug JS Tracers";
-    case "TracingApi":
-      return "Tracing API";
-    case "StateOverrides":
-      return "State Overrides";
-    case "BlockOverrides":
-      return "Block Overrides";
-    case "GetLogs":
-      return "eth_getLogs";
-    case "SendRawTransaction":
-      return "eth_sendRawTransaction";
-    case "CreateAccessList":
-      return "eth_createAccessList";
-    default:
-      return capability;
-  }
-}
-
-function capabilityStyle(capability: RpcCapability): string {
-  switch (capability) {
-    case "Archive":
-      return "border-blue-500/30 bg-blue-500/10 text-blue-400";
-    case "DebugApi":
-      return "border-purple-500/30 bg-purple-500/10 text-purple-400";
-    case "DebugJsTracers":
-      return "border-violet-500/30 bg-violet-500/10 text-violet-400";
-    case "TracingApi":
-      return "border-pink-500/30 bg-pink-500/10 text-pink-400";
-    case "StateOverrides":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-400";
-    case "BlockOverrides":
-      return "border-cyan-500/30 bg-cyan-500/10 text-cyan-400";
-    case "Subscriptions":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-400";
-    case "GetLogs":
-      return "border-orange-500/30 bg-orange-500/10 text-orange-400";
-    case "SendRawTransaction":
-      return "border-red-500/30 bg-red-500/10 text-red-400";
-    case "CreateAccessList":
-      return "border-lime-500/30 bg-lime-500/10 text-lime-400";
-    default:
-      return "border-b-border bg-b-paper/20 text-b-ink/50";
-  }
-}
 
 const chainChipStyle =
   "inline-flex items-center border border-b-accent/30 bg-b-accent/10 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-accent";
@@ -147,13 +79,7 @@ function buildRuleBody(
   allOf: RpcCapability[],
   anyOf: RpcCapability[],
   severity: RpcRuleSeverity,
-): {
-  name: string;
-  chains: string[];
-  allOf: RpcCapability[];
-  anyOf: RpcCapability[];
-  severity: RpcRuleSeverity;
-} {
+) {
   return {
     name,
     chains: [...chains].sort(),
@@ -161,6 +87,29 @@ function buildRuleBody(
     anyOf: [...anyOf].sort(),
     severity,
   };
+}
+
+function CapabilityChips(props: { label: string; capabilities: string[] }) {
+  return (
+    <Show when={props.capabilities.length > 0}>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/50">
+          {props.label}
+        </span>
+        <For each={props.capabilities}>
+          {(capability) => (
+            <span
+              class={`inline-flex items-center border px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider ${
+                rpcCapabilityStyle(capability as RpcCapability)
+              }`}
+            >
+              {formatRpcCapability(capability as RpcCapability)}
+            </span>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
 }
 
 export default function ApplicationRulesPage() {
@@ -213,9 +162,6 @@ export default function ApplicationRulesPage() {
   const availableRuleChains = createMemo(() => {
     const selected = new Set(chains());
     const candidates = new Set<string>(allChains());
-    for (const chain of chains()) {
-      candidates.add(chain);
-    }
     return Array.from(candidates)
       .filter((chain) => !selected.has(chain))
       .sort((a, b) => a.localeCompare(b));
@@ -270,17 +216,11 @@ export default function ApplicationRulesPage() {
     }
     closeModal();
   });
-  useEscapeKey(
-    () => ruleToDelete() !== null,
-    () => {
-      if (!deleteLoading()) setRuleToDelete(null);
-    },
-  );
 
   const modalBackdropHandlers = createModalBackdropHandlers(closeModal);
-  const deleteBackdropHandlers = createModalBackdropHandlers(() => {
+  const closeDeleteModal = () => {
     if (!deleteLoading()) setRuleToDelete(null);
-  });
+  };
 
   const toggleCapability = (
     list: Accessor<RpcCapability[]>,
@@ -295,6 +235,36 @@ export default function ApplicationRulesPage() {
     }
     setModalError(null);
   };
+
+  const capabilityPicker = (
+    label: string,
+    list: Accessor<RpcCapability[]>,
+    setter: (value: RpcCapability[]) => void,
+  ) => (
+    <div>
+      <p class="mb-3 text-xs font-bold uppercase tracking-widest text-b-ink/70">
+        {label}
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <For each={allRpcCapabilities}>
+          {(capability) => (
+            <button
+              type="button"
+              onClick={() => toggleCapability(list, setter, capability)}
+              disabled={modalLoading()}
+              class={`inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-all duration-200 ${
+                list().includes(capability)
+                  ? rpcCapabilityStyle(capability)
+                  : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
+              } disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              {formatRpcCapability(capability)}
+            </button>
+          )}
+        </For>
+      </div>
+    </div>
+  );
 
   const toggleChainPicker = () => {
     setChainFilter("");
@@ -357,13 +327,7 @@ export default function ApplicationRulesPage() {
               "Content-Type": "application/json",
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({
-              name: body.name,
-              chains: body.chains,
-              allOf: body.allOf,
-              anyOf: body.anyOf,
-              severity: body.severity,
-            }),
+            body: JSON.stringify(body),
           },
         );
         if (!response.ok) {
@@ -380,13 +344,7 @@ export default function ApplicationRulesPage() {
               "Content-Type": "application/json",
               Authorization: `Bearer ${token}`,
             },
-            body: JSON.stringify({
-              name: body.name,
-              chains: body.chains,
-              allOf: body.allOf,
-              anyOf: body.anyOf,
-              severity: body.severity,
-            }),
+            body: JSON.stringify(body),
           },
         );
         if (!response.ok) {
@@ -436,7 +394,7 @@ export default function ApplicationRulesPage() {
 
   return (
     <>
-      <div class="flex min-h-0 flex-1 flex-col gap-6">
+      <div class="flex min-h-0 flex-1 flex-col">
         <section class="flex min-h-0 flex-1 flex-col border border-b-border bg-b-field overflow-hidden">
           <div class="border-b border-b-border bg-b-paper/30 px-6 py-4">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -533,42 +491,14 @@ export default function ApplicationRulesPage() {
                               </For>
                             </Show>
                           </div>
-                          <Show when={rule.allOf.length > 0}>
-                            <div class="flex flex-wrap items-center gap-2">
-                              <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/50">
-                                All of:
-                              </span>
-                              <For each={rule.allOf}>
-                                {(capability) => (
-                                  <span
-                                    class={`inline-flex items-center border px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider ${capabilityStyle(
-                                      capability as RpcCapability,
-                                    )}`}
-                                  >
-                                    {formatCapability(capability as RpcCapability)}
-                                  </span>
-                                )}
-                              </For>
-                            </div>
-                          </Show>
-                          <Show when={rule.anyOf.length > 0}>
-                            <div class="flex flex-wrap items-center gap-2">
-                              <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/50">
-                                Any of:
-                              </span>
-                              <For each={rule.anyOf}>
-                                {(capability) => (
-                                  <span
-                                    class={`inline-flex items-center border px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider ${capabilityStyle(
-                                      capability as RpcCapability,
-                                    )}`}
-                                  >
-                                    {formatCapability(capability as RpcCapability)}
-                                  </span>
-                                )}
-                              </For>
-                            </div>
-                          </Show>
+                          <CapabilityChips
+                            label="All of:"
+                            capabilities={rule.allOf}
+                          />
+                          <CapabilityChips
+                            label="Any of:"
+                            capabilities={rule.anyOf}
+                          />
                         </div>
                       </div>
                       <div class="flex shrink-0 items-center gap-2">
@@ -851,63 +781,8 @@ export default function ApplicationRulesPage() {
                   </div>
                 </div>
 
-                <div>
-                  <p class="mb-3 text-xs font-bold uppercase tracking-widest text-b-ink/70">
-                    All of (required together)
-                  </p>
-                  <div class="flex flex-wrap gap-2">
-                    <For each={allCapabilities}>
-                      {(capability) => {
-                        const selected = () => allOf().includes(capability);
-                        return (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              toggleCapability(allOf, setAllOf, capability)
-                            }
-                            disabled={modalLoading()}
-                            class={`inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-all duration-200 ${
-                              selected()
-                                ? capabilityStyle(capability)
-                                : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
-                            } disabled:cursor-not-allowed disabled:opacity-50`}
-                          >
-                            {formatCapability(capability)}
-                          </button>
-                        );
-                      }}
-                    </For>
-                  </div>
-                </div>
-
-                <div>
-                  <p class="mb-3 text-xs font-bold uppercase tracking-widest text-b-ink/70">
-                    Any of (at least one)
-                  </p>
-                  <div class="flex flex-wrap gap-2">
-                    <For each={allCapabilities}>
-                      {(capability) => {
-                        const selected = () => anyOf().includes(capability);
-                        return (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              toggleCapability(anyOf, setAnyOf, capability)
-                            }
-                            disabled={modalLoading()}
-                            class={`inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-all duration-200 ${
-                              selected()
-                                ? capabilityStyle(capability)
-                                : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
-                            } disabled:cursor-not-allowed disabled:opacity-50`}
-                          >
-                            {formatCapability(capability)}
-                          </button>
-                        );
-                      }}
-                    </For>
-                  </div>
-                </div>
+                {capabilityPicker("All of (required together)", allOf, setAllOf)}
+                {capabilityPicker("Any of (at least one)", anyOf, setAnyOf)}
               </div>
 
               <Show when={modalError()}>
@@ -943,68 +818,60 @@ export default function ApplicationRulesPage() {
         </div>
       </Show>
 
-      <Show when={ruleToDelete()}>
-        <div
-          class="fixed inset-0 z-[55] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...deleteBackdropHandlers}
+      <Modal
+        open={() => ruleToDelete() !== null}
+        onClose={closeDeleteModal}
+        tone="danger"
+        zClass="z-[55]"
+        labelledBy="delete-rule-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
+          Confirm Deletion
+        </p>
+        <h3
+          id="delete-rule-title"
+          class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-rule-title"
-            class="w-full max-w-md border border-red-500/30 bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
+          Delete rule
+        </h3>
+        <p class="mb-8 text-sm font-semibold text-b-ink/70">
+          Permanently delete rule{" "}
+          <span class="font-bold text-b-ink">{ruleToDelete()!.name}</span> for{" "}
+          <span class="font-bold text-b-ink">
+            {environments().find((env) => env.id === ruleToDelete()!.environmentId)
+              ?.name ?? "Unknown environment"}
+          </span>
+          ? This cannot be undone.
+        </p>
+
+        <Show when={deleteError()}>
+          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+            {deleteError()}
+          </p>
+        </Show>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setRuleToDelete(null)}
+            disabled={deleteLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-secondary"
           >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
-              Confirm Deletion
-            </p>
-            <h3
-              id="delete-rule-title"
-              class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-            >
-              Delete rule
-            </h3>
-            <p class="mb-8 text-sm font-semibold text-b-ink/70">
-              Permanently delete rule{" "}
-              <span class="font-bold text-b-ink">{ruleToDelete()!.name}</span> for{" "}
-              <span class="font-bold text-b-ink">
-                {environments().find((env) => env.id === ruleToDelete()!.environmentId)
-                  ?.name ?? "Unknown environment"}
-              </span>
-              ? This cannot be undone.
-            </p>
-
-            <Show when={deleteError()}>
-              <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {deleteError()}
-              </p>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDelete()}
+            disabled={deleteLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-danger"
+          >
+            <Show when={deleteLoading()}>
+              <LoadingSpinner class="size-3.5" />
             </Show>
-
-            <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setRuleToDelete(null)}
-                disabled={deleteLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                disabled={deleteLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-danger"
-              >
-                <Show when={deleteLoading()}>
-                  <LoadingSpinner class="size-3.5" />
-                </Show>
-                {deleteLoading() ? "Deleting…" : "Delete"}
-              </button>
-            </div>
-          </div>
+            {deleteLoading() ? "Deleting…" : "Delete"}
+          </button>
         </div>
-      </Show>
+      </Modal>
     </>
   );
 }

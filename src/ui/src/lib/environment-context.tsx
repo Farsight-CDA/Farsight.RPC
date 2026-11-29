@@ -4,14 +4,13 @@ import {
   type ApplicationEnvironmentSummary,
 } from "./application-data";
 
-export type EnvironmentContextValue = {
+type EnvironmentContextValue = {
   selectedEnvironmentId: Accessor<string | undefined>;
   setSelectedEnvironmentId: Setter<string | undefined>;
   environments: Accessor<ApplicationEnvironmentSummary[]>;
   environmentsState: Accessor<
     "idle" | "pending" | "refreshing" | "ready" | "errored"
   >;
-  environmentsError: Accessor<Error | null>;
 };
 
 export const useEnvironment = (): EnvironmentContextValue => {
@@ -21,6 +20,5 @@ export const useEnvironment = (): EnvironmentContextValue => {
     setSelectedEnvironmentId: applicationData.setSelectedEnvironmentId,
     environments: applicationData.environments.data,
     environmentsState: applicationData.environments.state,
-    environmentsError: applicationData.environments.error,
   };
 };

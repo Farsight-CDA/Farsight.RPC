@@ -4,7 +4,7 @@
  * while the browser's WebAuthn API works with ArrayBuffers.
  */
 
-export interface PublicKeyCredentialDescriptorJson {
+interface PublicKeyCredentialDescriptorJson {
   type: "public-key";
   id: string;
   transports?: string[];
@@ -41,7 +41,7 @@ export interface CredentialCreateOptionsJson {
 }
 
 /** JSON shape of Fido2NetLib's AuthenticatorAssertionRawResponse. */
-export interface SerializedAssertion {
+interface SerializedAssertion {
   id: string;
   rawId: string;
   type: string;
@@ -55,7 +55,7 @@ export interface SerializedAssertion {
 }
 
 /** JSON shape of Fido2NetLib's AuthenticatorAttestationRawResponse. */
-export interface SerializedAttestation {
+interface SerializedAttestation {
   id: string;
   rawId: string;
   type: string;
@@ -76,7 +76,7 @@ export function isWebAuthnSupported(): boolean {
   );
 }
 
-export function base64UrlToArrayBuffer(base64Url: string): ArrayBuffer {
+function base64UrlToArrayBuffer(base64Url: string): ArrayBuffer {
   const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
   const binary = atob(padded);
@@ -87,7 +87,7 @@ export function base64UrlToArrayBuffer(base64Url: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
+function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = "";
   for (const byte of bytes) {

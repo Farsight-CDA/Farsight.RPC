@@ -6,8 +6,9 @@ import EmptyStateIcon from "../components/icons/EmptyStateIcon";
 import PencilIcon from "../components/icons/PencilIcon";
 import RpcIcon from "../components/icons/RpcIcon";
 import TrashIcon from "../components/icons/TrashIcon";
-import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
+import Modal from "../components/Modal";
 import { useAuth } from "../lib/auth";
+import { readErrorMessage } from "../lib/error-groups";
 import {
   nameValidationHint,
   nameValidationPattern,
@@ -18,27 +19,6 @@ import {
   type RpcProviderSummary,
 } from "../lib/reference-data";
 import { useApplicationData } from "../lib/application-data";
-import { useEscapeKey } from "../lib/useEscapeKey";
-
-async function readErrorMessage(
-  response: Response,
-  fallback: string,
-  conflictHint?: string,
-): Promise<string> {
-  try {
-    const data = (await response.json()) as {
-      message?: string;
-      errors?: Record<string, string[]>;
-    };
-    if (data.message && data.message !== "One or more errors occurred!")
-      return data.message;
-    const first = data.errors && Object.values(data.errors).flat()[0];
-    if (first) return first;
-  } catch {}
-  if (response.status === 409)
-    return conflictHint ?? "An RPC provider with this name already exists.";
-  return fallback;
-}
 
 export default function ApplicationProvidersPage() {
   const auth = useAuth();
@@ -100,22 +80,9 @@ export default function ApplicationProvidersPage() {
     setProviderToEdit(null);
   };
 
-  useEscapeKey(providerModalOpen, closeProviderModal);
-  useEscapeKey(editProviderModalOpen, closeEditProviderModal);
-  useEscapeKey(
-    () => providerToDelete() !== null,
-    () => {
-      if (!deleteProviderLoading()) setProviderToDelete(null);
-    },
-  );
-
-  const providerModalBackdropHandlers =
-    createModalBackdropHandlers(closeProviderModal);
-  const editProviderModalBackdropHandlers =
-    createModalBackdropHandlers(closeEditProviderModal);
-  const deleteProviderBackdropHandlers = createModalBackdropHandlers(() => {
+  const closeDeleteProviderModal = () => {
     if (!deleteProviderLoading()) setProviderToDelete(null);
-  });
+  };
 
   const handleCreateProvider = async (e: SubmitEvent) => {
     e.preventDefault();
@@ -174,7 +141,11 @@ export default function ApplicationProvidersPage() {
       });
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, "Failed to delete RPC provider"),
+          await readErrorMessage(
+            response,
+            "Failed to delete RPC provider",
+            "An RPC provider with this name already exists.",
+          ),
         );
       }
       setProviderToDelete(null);
@@ -212,7 +183,6 @@ export default function ApplicationProvidersPage() {
       return;
     }
 
-    // Skip API call if nothing has changed
     if (
       provider.name === name &&
       provider.rateLimit === rateLimit
@@ -405,288 +375,260 @@ export default function ApplicationProvidersPage() {
         </section>
       </div>
 
-      <Show when={providerModalOpen()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...providerModalBackdropHandlers}
+      <Modal
+        open={providerModalOpen}
+        onClose={closeProviderModal}
+        labelledBy="new-provider-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
+          Create
+        </p>
+        <h3
+          id="new-provider-title"
+          class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-provider-title"
-            class="w-full max-w-md border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-              Create
-            </p>
-            <h3
-              id="new-provider-title"
-              class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+          New provider
+        </h3>
+
+        <form onSubmit={handleCreateProvider} class="flex flex-col gap-6">
+          <div class="flex flex-col gap-2">
+            <label
+              for="new-provider-name"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
             >
-              New provider
-            </h3>
-
-            <form onSubmit={handleCreateProvider} class="flex flex-col gap-6">
-              <div class="flex flex-col gap-2">
-                <label
-                  for="new-provider-name"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Name
-                </label>
-                <input
-                  id="new-provider-name"
-                  type="text"
-                  required
-                  pattern={nameValidationPattern}
-                  value={newProviderName()}
-                  onInput={(e) => setNewProviderName(e.currentTarget.value)}
-                  class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                  placeholder="MY_PROVIDER"
-                  title={nameValidationHint}
-                  autocomplete="off"
-                />
-                <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                  {nameValidationHint}
-                </p>
-              </div>
-
-              <div class="flex flex-col gap-2">
-                <label
-                  for="new-provider-rate-limit"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Rate limit (req/s)
-                </label>
-                <input
-                  id="new-provider-rate-limit"
-                  type="number"
-                  required
-                  min={1}
-                  step={1}
-                  value={newProviderRateLimit()}
-                  onInput={(e) =>
-                    setNewProviderRateLimit(e.currentTarget.value)
-                  }
-                  class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                />
-              </div>
-
-              <Show when={createProviderError()}>
-                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                  {createProviderError()}
-                </p>
-              </Show>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={closeProviderModal}
-                  disabled={createProviderLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createProviderLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-primary"
-                >
-                  <Show when={createProviderLoading()}>
-                    <LoadingSpinner class="size-3.5 text-b-paper" />
-                  </Show>
-                  {createProviderLoading() ? "Creating…" : "Create"}
-                </button>
-              </div>
-            </form>
+              Name
+            </label>
+            <input
+              id="new-provider-name"
+              type="text"
+              required
+              pattern={nameValidationPattern}
+              value={newProviderName()}
+              onInput={(e) => setNewProviderName(e.currentTarget.value)}
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+              placeholder="MY_PROVIDER"
+              title={nameValidationHint}
+              autocomplete="off"
+            />
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              {nameValidationHint}
+            </p>
           </div>
-        </div>
-      </Show>
 
-      <Show when={editProviderModalOpen()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...editProviderModalBackdropHandlers}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-provider-title"
-            class="w-full max-w-md border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-              Edit
-            </p>
-            <h3
-              id="edit-provider-title"
-              class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+          <div class="flex flex-col gap-2">
+            <label
+              for="new-provider-rate-limit"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
             >
-              Edit provider
-            </h3>
+              Rate limit (req/s)
+            </label>
+            <input
+              id="new-provider-rate-limit"
+              type="number"
+              required
+              min={1}
+              step={1}
+              value={newProviderRateLimit()}
+              onInput={(e) =>
+                setNewProviderRateLimit(e.currentTarget.value)
+              }
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+            />
+          </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleUpdateProvider();
+          <Show when={createProviderError()}>
+            <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+              {createProviderError()}
+            </p>
+          </Show>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeProviderModal}
+              disabled={createProviderLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createProviderLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-primary"
+            >
+              <Show when={createProviderLoading()}>
+                <LoadingSpinner class="size-3.5 text-b-paper" />
+              </Show>
+              {createProviderLoading() ? "Creating…" : "Create"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={editProviderModalOpen}
+        onClose={closeEditProviderModal}
+        labelledBy="edit-provider-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
+          Edit
+        </p>
+        <h3
+          id="edit-provider-title"
+          class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+        >
+          Edit provider
+        </h3>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleUpdateProvider();
+          }}
+          class="flex flex-col gap-6"
+        >
+          <div class="flex flex-col gap-2">
+            <label
+              for="edit-provider-name"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
+            >
+              Name
+            </label>
+            <input
+              id="edit-provider-name"
+              type="text"
+              required
+              pattern={nameValidationPattern}
+              value={editProviderName()}
+              onInput={(e) => {
+                setEditProviderName(e.currentTarget.value);
+                setEditProviderError(null);
               }}
-              class="flex flex-col gap-6"
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+              placeholder="MY_PROVIDER"
+              title={nameValidationHint}
+              autocomplete="off"
+            />
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              {nameValidationHint}
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label
+              for="edit-provider-rate-limit"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
             >
-              <div class="flex flex-col gap-2">
-                <label
-                  for="edit-provider-name"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Name
-                </label>
-                <input
-                  id="edit-provider-name"
-                  type="text"
-                  required
-                  pattern={nameValidationPattern}
-                  value={editProviderName()}
-                  onInput={(e) => {
-                    setEditProviderName(e.currentTarget.value);
-                    setEditProviderError(null);
-                  }}
-                  class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                  placeholder="MY_PROVIDER"
-                  title={nameValidationHint}
-                  autocomplete="off"
-                />
-                <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                  {nameValidationHint}
-                </p>
-              </div>
+              Rate limit (req/s)
+            </label>
+            <input
+              id="edit-provider-rate-limit"
+              type="number"
+              required
+              min={1}
+              step={1}
+              value={editProviderRateLimit()}
+              onInput={(e) => {
+                setEditProviderRateLimit(e.currentTarget.value);
+                setEditProviderError(null);
+              }}
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+            />
+          </div>
 
-              <div class="flex flex-col gap-2">
-                <label
-                  for="edit-provider-rate-limit"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Rate limit (req/s)
-                </label>
-                <input
-                  id="edit-provider-rate-limit"
-                  type="number"
-                  required
-                  min={1}
-                  step={1}
-                  value={editProviderRateLimit()}
-                  onInput={(e) => {
-                    setEditProviderRateLimit(e.currentTarget.value);
-                    setEditProviderError(null);
-                  }}
-                  class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-                />
-              </div>
+          <Show when={editProviderError()}>
+            <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+              {editProviderError()}
+            </p>
+          </Show>
 
-              <Show when={editProviderError()}>
-                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                  {editProviderError()}
-                </p>
+          <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeEditProviderModal}
+              disabled={editProviderLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={editProviderLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-primary"
+            >
+              <Show when={editProviderLoading()}>
+                <LoadingSpinner class="size-3.5 text-b-paper" />
               </Show>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={closeEditProviderModal}
-                  disabled={editProviderLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editProviderLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-primary"
-                >
-                  <Show when={editProviderLoading()}>
-                    <LoadingSpinner class="size-3.5 text-b-paper" />
-                  </Show>
-                  {editProviderLoading() ? "Saving…" : "Save"}
-                </button>
-              </div>
-            </form>
+              {editProviderLoading() ? "Saving…" : "Save"}
+            </button>
           </div>
-        </div>
-      </Show>
+        </form>
+      </Modal>
 
-      <Show when={providerToDelete()}>
-        <div
-          class="fixed inset-0 z-[55] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...deleteProviderBackdropHandlers}
+      <Modal
+        open={() => providerToDelete() !== null}
+        onClose={closeDeleteProviderModal}
+        tone="danger"
+        zClass="z-[55]"
+        labelledBy="delete-provider-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
+          Confirm Deletion
+        </p>
+        <h3
+          id="delete-provider-title"
+          class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-provider-title"
-            class="w-full max-w-md border border-red-500/30 bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
+          Delete provider
+        </h3>
+        <p class="mb-8 text-sm font-semibold text-b-ink/70">
+          Permanently delete{" "}
+          <span class="font-bold text-red-400">
+            {providerToDelete()!.name}
+          </span>
+          ?
+          {providerToDelete()!.rpcCount > 0 && (
+            <>
+              {" "}
+              This will also delete{" "}
+              <span class="font-bold text-b-ink">
+                {providerToDelete()!.rpcCount} endpoint
+                {providerToDelete()!.rpcCount === 1 ? "" : "s"}
+              </span>{" "}
+              depending on this provider.
+            </>
+          )}{" "}
+          This cannot be undone.
+        </p>
+
+        <Show when={deleteProviderError()}>
+          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+            {deleteProviderError()}
+          </p>
+        </Show>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setProviderToDelete(null)}
+            disabled={deleteProviderLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-secondary"
           >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
-              Confirm Deletion
-            </p>
-            <h3
-              id="delete-provider-title"
-              class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-            >
-              Delete provider
-            </h3>
-            <p class="mb-8 text-sm font-semibold text-b-ink/70">
-              Permanently delete{" "}
-              <span class="font-bold text-red-400">
-                {providerToDelete()!.name}
-              </span>
-              ?
-              {providerToDelete()!.rpcCount > 0 && (
-                <>
-                  {" "}
-                  This will also delete{" "}
-                  <span class="font-bold text-b-ink">
-                    {providerToDelete()!.rpcCount} endpoint
-                    {providerToDelete()!.rpcCount === 1 ? "" : "s"}
-                  </span>{" "}
-                  depending on this provider.
-                </>
-              )}{" "}
-              This cannot be undone.
-            </p>
-
-            <Show when={deleteProviderError()}>
-              <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {deleteProviderError()}
-              </p>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteRpcProvider}
+            disabled={deleteProviderLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-danger"
+          >
+            <Show when={deleteProviderLoading()}>
+              <LoadingSpinner class="size-3.5" />
             </Show>
-
-            <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setProviderToDelete(null)}
-                disabled={deleteProviderLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteRpcProvider}
-                disabled={deleteProviderLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-danger"
-              >
-                <Show when={deleteProviderLoading()}>
-                  <LoadingSpinner class="size-3.5" />
-                </Show>
-                {deleteProviderLoading() ? "Deleting…" : "Delete"}
-              </button>
-            </div>
-          </div>
+            {deleteProviderLoading() ? "Deleting…" : "Delete"}
+          </button>
         </div>
-      </Show>
+      </Modal>
     </>
   );
 }

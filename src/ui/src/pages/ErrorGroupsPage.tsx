@@ -18,7 +18,7 @@ export default function ErrorGroupsPage() {
   const [searchQuery, setSearchQuery] = createSignal("");
 
   const filteredGroups = createMemo(() => {
-    const groups = errorGroups() ?? [];
+    const groups = errorGroups();
     const query = searchQuery().toLowerCase().trim();
 
     if (query) {
@@ -31,9 +31,6 @@ export default function ErrorGroupsPage() {
 
     return groups;
   });
-
-  const groupCount = createMemo(() => (errorGroups() ?? []).length);
-  const filteredCount = createMemo(() => filteredGroups().length);
 
   return (
     <main class="flex flex-1 flex-col items-center gap-8 px-4 sm:px-6 py-12 sm:py-16">
@@ -78,9 +75,7 @@ export default function ErrorGroupsPage() {
 
               {/* Filter Status */}
               <div class="mt-3 text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                <span>
-                  Showing {filteredCount()} of {groupCount()}
-                </span>
+                Showing {filteredGroups().length} of {errorGroups().length}
               </div>
             </div>
           </div>
@@ -157,7 +152,7 @@ export default function ErrorGroupsPage() {
                         </div>
 
                         {/* Arrow Indicator */}
-                        <div class="absolute bottom-5 right-5 opacity-0 group-hover:opacity-100 transition-all duration-200 transform translate-x-2 group-hover:translate-x-0">
+                        <div class="absolute bottom-5 right-5 opacity-0 group-hover:opacity-100 transition-all duration-200 translate-x-2 group-hover:translate-x-0">
                           <ArrowRightIcon class="size-5 text-b-accent" />
                         </div>
                       </A>
@@ -172,7 +167,7 @@ export default function ErrorGroupsPage() {
               when={
                 !errorGroupsError() &&
                 errorGroupsState() === "ready" &&
-                (errorGroups() ?? []).length === 0
+                errorGroups().length === 0
               }
             >
               <div class="flex flex-col items-center justify-center gap-3 py-12 border border-dashed border-b-border/50 bg-b-paper/20">
@@ -194,7 +189,7 @@ export default function ErrorGroupsPage() {
               when={
                 !errorGroupsError() &&
                 errorGroupsState() === "ready" &&
-                (errorGroups() ?? []).length > 0 &&
+                errorGroups().length > 0 &&
                 filteredGroups().length === 0
               }
             >

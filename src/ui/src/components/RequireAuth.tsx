@@ -13,12 +13,12 @@ const RequireAuth: ParentComponent = (props) => {
       when={auth.isAuthenticated()}
       fallback={<Navigate href="/login" />}
     >
-      <div class="flex h-screen flex-col overflow-hidden bg-transparent">
+      <div class="flex h-screen flex-col overflow-hidden">
         <Navbar />
         <Show
           when={referenceData.isReferenceDataReady()}
           fallback={
-            <div class="flex flex-1 flex-col items-center justify-center gap-3 py-24">
+            <div class="flex flex-1 flex-col items-center justify-center py-24">
               <LoadingSpinner class="size-8 text-b-accent" />
             </div>
           }

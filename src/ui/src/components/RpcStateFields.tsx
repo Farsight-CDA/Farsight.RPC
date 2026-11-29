@@ -107,7 +107,7 @@ export default function RpcStateFields(props: RpcStateFieldsProps) {
             <a
               href={props.providersHref}
               onClick={props.onCreateProvider}
-              class="text-xs font-bold uppercase tracking-widest text-b-accent hover:text-b-accent-hover hover:underline transition-colors"
+              class="text-xs font-bold uppercase tracking-widest text-b-accent hover:underline"
             >
               Create a provider first →
             </a>

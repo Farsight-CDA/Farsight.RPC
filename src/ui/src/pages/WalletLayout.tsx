@@ -32,18 +32,15 @@ const WalletLayout: ParentComponent = (props) => {
   return (
     <main class="flex flex-1 flex-col min-h-0">
       <Show
-        when={walletsState() === "pending" || walletsState() === "idle"}
-      >
-        <div class="flex flex-1 items-center justify-center">
-          <div class="flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-b-ink/80">
-            <LoadingSpinner class="size-5" />
-            Loading wallet…
-          </div>
-        </div>
-      </Show>
-
-      <Show
         when={walletsState() !== "pending" && walletsState() !== "idle"}
+        fallback={
+          <div class="flex flex-1 items-center justify-center">
+            <div class="flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-b-ink/80">
+              <LoadingSpinner class="size-5" />
+              Loading wallet…
+            </div>
+          </div>
+        }
       >
         <Show
           when={wallet()}

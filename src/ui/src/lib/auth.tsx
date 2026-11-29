@@ -20,7 +20,7 @@ export interface AuthState {
   expiresUtc: string | null;
 }
 
-export type LoginResult =
+type LoginResult =
   | { kind: "success"; state: AuthState }
   | {
       kind: "requiresTwoFactor";

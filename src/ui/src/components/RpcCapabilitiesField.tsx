@@ -66,6 +66,9 @@ export function rpcCapabilityStyle(capability: RpcCapability): string {
       return "border-red-500/30 bg-red-500/10 text-red-400";
     case "CreateAccessList":
       return "border-lime-500/30 bg-lime-500/10 text-lime-400";
+    default:
+      // Rules come from the server and may contain capabilities unknown here.
+      return "border-b-border bg-b-paper/20 text-b-ink/50";
   }
 }
 

@@ -1,5 +1,4 @@
-import { Show, type Accessor, type JSX } from "solid-js";
-import { createSignal } from "solid-js";
+import { createSignal, Show, type JSX } from "solid-js";
 import LoadingSpinner from "./LoadingSpinner";
 import Modal from "./Modal";
 import SettingsSection from "./SettingsSection";
@@ -9,8 +8,7 @@ type DeleteSectionProps = {
   title: string;
   subtitle: string;
   onDelete: () => Promise<void>;
-  disabled?: Accessor<boolean>;
-  buttonTitle?: string;
+  buttonTitle: string;
   children?: JSX.Element;
 };
 
@@ -19,10 +17,7 @@ export default function DeleteSection(props: DeleteSectionProps) {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
-  const isDisabled = () => props.disabled?.() ?? false;
-
   const handleDelete = async () => {
-    if (isDisabled()) return;
     setError(null);
     setLoading(true);
     try {
@@ -53,16 +48,15 @@ export default function DeleteSection(props: DeleteSectionProps) {
           <button
             type="button"
             onClick={() => setShowConfirm(true)}
-            disabled={isDisabled()}
-            class="btn btn-md btn-interactive btn-disabled btn-danger shrink-0"
-            title={props.buttonTitle ?? "Delete"}
+            class="btn btn-md btn-interactive btn-danger shrink-0"
+            title={props.buttonTitle}
           >
             <TrashIcon class="size-4" />
           </button>
         }
       />
 
-      <Modal open={showConfirm} onClose={closeConfirm} danger>
+      <Modal open={showConfirm} onClose={closeConfirm} tone="danger">
         <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
           Confirm Deletion
         </p>
@@ -91,7 +85,7 @@ export default function DeleteSection(props: DeleteSectionProps) {
           <button
             type="button"
             onClick={() => void handleDelete()}
-            disabled={loading() || isDisabled()}
+            disabled={loading()}
             class="btn btn-md btn-interactive btn-disabled btn-danger"
           >
             <Show when={loading()}>

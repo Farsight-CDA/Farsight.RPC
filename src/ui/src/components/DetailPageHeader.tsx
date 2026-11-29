@@ -1,9 +1,9 @@
 import { A } from "@solidjs/router";
-import { For, Show, type JSX } from "solid-js";
+import { For, type JSX } from "solid-js";
 import ArrowLeftIcon from "./icons/ArrowLeftIcon";
 import { DETAIL_PAGE_MAX_WIDTH } from "../lib/layout";
 
-export type DetailPageTab = {
+type DetailPageTab = {
   href: string;
   label: string;
   icon: JSX.Element;
@@ -16,13 +16,12 @@ type DetailPageHeaderProps = {
   title: JSX.Element;
   tabs: DetailPageTab[];
   trailing?: JSX.Element;
-  maxWidthClass?: string;
 };
 
 export default function DetailPageHeader(props: DetailPageHeaderProps) {
   return (
     <div class="shrink-0 border-b border-b-border bg-b-field/50 px-6 py-3">
-      <div class={`mx-auto ${props.maxWidthClass ?? DETAIL_PAGE_MAX_WIDTH}`}>
+      <div class={`mx-auto ${DETAIL_PAGE_MAX_WIDTH}`}>
         <div class="flex flex-col gap-3">
           <div class="flex items-center gap-2">
             <A
@@ -55,7 +54,7 @@ export default function DetailPageHeader(props: DetailPageHeaderProps) {
                 )}
               </For>
             </div>
-            <Show when={props.trailing}>{props.trailing}</Show>
+            {props.trailing}
           </div>
         </div>
       </div>

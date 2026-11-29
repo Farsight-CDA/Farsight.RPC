@@ -6,17 +6,14 @@ type ColorSettingsSectionProps = {
   value: Accessor<string>;
   subtitle: string;
   onSave: (color: string) => Promise<void>;
-  disabled?: Accessor<boolean>;
 };
 
 export default function ColorSettingsSection(props: ColorSettingsSectionProps) {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
-  const isDisabled = () => props.disabled?.() ?? false;
-
   const handleChange = async (color: string) => {
-    if (color === props.value() || loading() || isDisabled()) return;
+    if (color === props.value() || loading()) return;
     setError(null);
     setLoading(true);
     try {
@@ -45,7 +42,7 @@ export default function ColorSettingsSection(props: ColorSettingsSectionProps) {
         <ColorPicker
           value={props.value()}
           onChange={(color) => void handleChange(color)}
-          disabled={loading() || isDisabled()}
+          disabled={loading()}
         />
         <Show when={error()}>
           <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">

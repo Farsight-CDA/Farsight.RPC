@@ -21,7 +21,7 @@ import {
   type RpcCapabilityError,
 } from "../components/RpcCapabilitiesField";
 import RpcStateFields from "../components/RpcStateFields";
-import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
+import Modal from "../components/Modal";
 import { useAuth } from "../lib/auth";
 import {
   useReferenceData,
@@ -33,28 +33,15 @@ import {
 } from "../lib/application-data";
 import { chainRuleFailureSeverity } from "../lib/rule-validation";
 import { useEnvironment } from "../lib/environment-context";
-import { useEscapeKey } from "../lib/useEscapeKey";
+import { createCopyFeedback } from "../lib/createCopyFeedback";
 
 function CopyEndpointButton(props: { address: string }) {
-  const [copied, setCopied] = createSignal(false);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const handleCopy = () => {
-    void navigator.clipboard.writeText(props.address);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    setCopied(true);
-    timer = setTimeout(() => {
-      setCopied(false);
-      timer = undefined;
-    }, 2000);
-  };
+  const { copied, copy } = createCopyFeedback();
 
   return (
     <button
       type="button"
-      onClick={handleCopy}
+      onClick={() => copy(props.address)}
       class="inline-flex size-6 shrink-0 items-center justify-center rounded border border-b-border bg-b-field text-b-ink transition-all duration-200 hover:border-b-border-hover hover:bg-b-stripe focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-b-accent"
       title={copied() ? "Copied" : "Copy endpoint URL"}
     >
@@ -87,10 +74,9 @@ async function readErrorMessage(
 const rpcValidationTimeoutMs = 17_000;
 const rpcValidationTimedOutMessage = "RPC validation timed out.";
 
+type RpcTestStatus = "untested" | "testing" | "passed" | "failed";
+
 type ProbeResult = {
-  chainId: number;
-  latestBlockNumber: number;
-  latestBlockTime: string;
   compatibility: {
     supportsPush0: boolean;
     supportsMCopy: boolean;
@@ -176,6 +162,59 @@ function inferProviderFromUrl(
   return match?.id ?? null;
 }
 
+function getCompatibilitySummary(result: ProbeResult): string | null {
+  const items: string[] = [];
+  if (result.compatibility.supportsPush0) items.push("PUSH0");
+  if (result.compatibility.supportsMCopy) items.push("MCOPY");
+  if (result.compatibility.supportsTStore) items.push("TSTORE");
+  if (result.compatibility.supportsBaseFee) items.push("BASEFEE");
+  return items.length > 0 ? items.join(", ") : null;
+}
+
+function ProbeSuccessMessage(props: { result: ProbeResult }) {
+  const summary = () => getCompatibilitySummary(props.result);
+
+  return (
+    <div class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-green-400">
+      <div class="flex items-center gap-2">
+        <CheckmarkIcon class="size-3.5" />
+        <span>Looks correct</span>
+      </div>
+      <Show when={summary()}>
+        <span class="text-[0.65rem] text-b-ink/50">
+          Compatibility: {summary()}
+        </span>
+      </Show>
+    </div>
+  );
+}
+
+function ProbeStatusMessages(props: {
+  status: RpcTestStatus;
+  result: ProbeResult | null;
+  error: string | null;
+}) {
+  return (
+    <>
+      <Show when={props.status === "testing"}>
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
+          <LoadingSpinner class="size-3.5" />
+          <span>Probing endpoint…</span>
+        </div>
+      </Show>
+      <Show when={props.status === "passed" && props.result}>
+        {(result) => <ProbeSuccessMessage result={result()} />}
+      </Show>
+      <Show when={props.status === "failed"}>
+        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+          <WarningIcon class="size-3.5" />
+          <span>{props.error ?? "RPC validation failed"}</span>
+        </div>
+      </Show>
+    </>
+  );
+}
+
 export default function ApplicationRpcsPage() {
   const auth = useAuth();
   const referenceData = useReferenceData();
@@ -232,9 +271,8 @@ export default function ApplicationRpcsPage() {
   const [newRpcEthGetLogsLimit, setNewRpcEthGetLogsLimit] = createSignal("");
   const [createRpcError, setCreateRpcError] = createSignal<string | null>(null);
   const [createRpcLoading, setCreateRpcLoading] = createSignal(false);
-  const [createRpcTestStatus, setCreateRpcTestStatus] = createSignal<
-    "untested" | "testing" | "passed" | "failed"
-  >("untested");
+  const [createRpcTestStatus, setCreateRpcTestStatus] =
+    createSignal<RpcTestStatus>("untested");
   const [createRpcTestResult, setCreateRpcTestResult] =
     createSignal<ProbeResult | null>(null);
   const [createRpcTestError, setCreateRpcTestError] = createSignal<
@@ -246,7 +284,6 @@ export default function ApplicationRpcsPage() {
   const [createCapabilitiesAutoInferred, setCreateCapabilitiesAutoInferred] =
     createSignal(false);
 
-  const [editRpcModalOpen, setEditRpcModalOpen] = createSignal(false);
   const [rpcToEdit, setRpcToEdit] = createSignal<ApplicationRpc | null>(null);
   const [editRpcProviderId, setEditRpcProviderId] = createSignal<string>("");
   const [editRpcCapabilities, setEditRpcCapabilities] = createSignal<
@@ -255,17 +292,14 @@ export default function ApplicationRpcsPage() {
   const [editRpcEthGetLogsLimit, setEditRpcEthGetLogsLimit] = createSignal("");
   const [editRpcError, setEditRpcError] = createSignal<string | null>(null);
   const [editRpcLoading, setEditRpcLoading] = createSignal(false);
-  const [editRpcTestStatus, setEditRpcTestStatus] = createSignal<
-    "untested" | "testing" | "passed" | "failed"
-  >("untested");
+  const [editRpcTestStatus, setEditRpcTestStatus] =
+    createSignal<RpcTestStatus>("untested");
   const [editRpcTestResult, setEditRpcTestResult] =
     createSignal<ProbeResult | null>(null);
   const [editRpcTestError, setEditRpcTestError] = createSignal<string | null>(
     null,
   );
   const [editRpcSaveConfirm, setEditRpcSaveConfirm] = createSignal(false);
-  const [editProviderAutoInferred, setEditProviderAutoInferred] =
-    createSignal(false);
 
   let newRpcAddressInput!: HTMLInputElement;
 
@@ -330,12 +364,10 @@ export default function ApplicationRpcsPage() {
   );
 
   const filteredChains = createMemo(() => {
-    const allChains = availableChains();
     const filter = filterText().trim().toLowerCase();
-    const failingOnly = filterFailingOnly();
     const failing = failingChains();
-    let list = allChains;
-    if (failingOnly) {
+    let list = availableChains();
+    if (filterFailingOnly()) {
       list = list.filter((chain) => failing.has(chain));
     }
     if (filter) {
@@ -347,11 +379,8 @@ export default function ApplicationRpcsPage() {
   const filteredInactiveChains = createMemo(() => {
     const chains = inactiveChains();
     const filter = filterText().trim().toLowerCase();
-    let list = chains;
-    if (filter) {
-      list = list.filter((chain) => chain.toLowerCase().includes(filter));
-    }
-    return list;
+    if (!filter) return chains;
+    return chains.filter((chain) => chain.toLowerCase().includes(filter));
   });
 
   const activeChain = createMemo(() => {
@@ -539,7 +568,6 @@ export default function ApplicationRpcsPage() {
     setEditRpcTestResult(null);
     setEditRpcTestError(null);
     setEditRpcSaveConfirm(false);
-    setEditProviderAutoInferred(false);
     setRpcToEdit(rpc);
     setEditRpcProviderId(rpc.providerId);
     setEditRpcCapabilities(
@@ -548,7 +576,6 @@ export default function ApplicationRpcsPage() {
     setEditRpcEthGetLogsLimit(
       rpc.ethGetLogsLimit === null ? "" : String(rpc.ethGetLogsLimit),
     );
-    setEditRpcModalOpen(true);
 
     const token = auth.token;
     if (token && isValidRpcAddress(rpc.address)) {
@@ -577,49 +604,19 @@ export default function ApplicationRpcsPage() {
     setEditRpcTestResult(null);
     setEditRpcTestError(null);
     setEditRpcSaveConfirm(false);
-    setEditProviderAutoInferred(false);
-    setEditRpcModalOpen(false);
     setRpcToEdit(null);
   };
 
-  useEscapeKey(createRpcModalOpen, closeCreateRpcModal);
-  useEscapeKey(editRpcModalOpen, closeEditRpcModal);
-  useEscapeKey(
-    () => rpcToDelete() !== null,
-    () => {
-      if (!deleteRpcLoading()) setRpcToDelete(null);
-    },
-  );
-  useEscapeKey(
-    () => chainToDisable() !== null,
-    () => {
-      if (!disableChainLoading()) setChainToDisable(null);
-    },
-  );
-
-  const createRpcModalBackdropHandlers =
-    createModalBackdropHandlers(closeCreateRpcModal);
-  const editRpcModalBackdropHandlers =
-    createModalBackdropHandlers(closeEditRpcModal);
-  const deleteRpcBackdropHandlers = createModalBackdropHandlers(() => {
+  const closeDeleteRpcModal = () => {
     if (!deleteRpcLoading()) setRpcToDelete(null);
-  });
-  const disableChainBackdropHandlers = createModalBackdropHandlers(() => {
+  };
+
+  const closeDisableChainModal = () => {
     if (!disableChainLoading()) setChainToDisable(null);
-  });
+  };
 
   function isKnownCapability(value: string): value is RpcCapability {
     return (allRpcCapabilities as readonly string[]).includes(value);
-  }
-
-  function autoApplyCapabilities(
-    capabilities: RpcCapability[],
-  ): Set<RpcCapability> {
-    const next = new Set<RpcCapability>();
-    for (const capability of capabilities) {
-      next.add(capability);
-    }
-    return next;
   }
 
   function parseProbeEthGetLogsLimit(value: number | null): number | null {
@@ -663,7 +660,7 @@ export default function ApplicationRpcsPage() {
       if (result.ok) {
         setCreateRpcTestStatus("passed");
         setCreateRpcTestResult(result.result);
-        const detected = autoApplyCapabilities(result.result.capabilities);
+        const detected = new Set(result.result.capabilities);
         if (detected.size > 0) {
           setNewRpcCapabilities(detected);
           setCreateCapabilitiesAutoInferred(true);
@@ -830,7 +827,6 @@ export default function ApplicationRpcsPage() {
       }
       await applicationData.refreshRpcs();
       await referenceData.refreshRpcProviders();
-      setEditRpcModalOpen(false);
       setRpcToEdit(null);
     } catch (err) {
       setEditRpcError(
@@ -937,16 +933,6 @@ export default function ApplicationRpcsPage() {
   const getProviderName = (providerId: string) => {
     const provider = providers().find((p) => p.id === providerId);
     return provider?.name ?? "Unknown";
-  };
-
-  const getCompatibilitySummary = (result: ProbeResult | null): string | null => {
-    if (!result) return null;
-    const items: string[] = [];
-    if (result.compatibility.supportsPush0) items.push("PUSH0");
-    if (result.compatibility.supportsMCopy) items.push("MCOPY");
-    if (result.compatibility.supportsTStore) items.push("TSTORE");
-    if (result.compatibility.supportsBaseFee) items.push("BASEFEE");
-    return items.length > 0 ? items.join(", ") : null;
   };
 
   return (
@@ -1266,7 +1252,7 @@ export default function ApplicationRpcsPage() {
                         disabled={
                           chainMutationLoading() || chainsToAdd().size === 0
                         }
-                        class="flex w-full items-center justify-center gap-2 border border-b-accent bg-b-accent px-3 py-2.5 text-left transition-all duration-150 hover:bg-b-accent-hover disabled:opacity-40"
+                        class="flex w-full items-center justify-center gap-2 border border-b-accent bg-b-accent px-3 py-2.5 text-left transition-all duration-150 disabled:opacity-40"
                       >
                         <Show when={chainMutationLoading()}>
                           <LoadingSpinner class="size-3.5 text-b-paper" />
@@ -1620,515 +1606,429 @@ export default function ApplicationRpcsPage() {
         </section>
       </div>
 
-      <Show when={createRpcModalOpen()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...createRpcModalBackdropHandlers}
+      <Modal
+        open={createRpcModalOpen}
+        onClose={closeCreateRpcModal}
+        wide
+        labelledBy="create-rpc-title"
+        class="relative"
+      >
+        <span class="absolute top-8 right-8 inline-flex items-center border border-b-border/60 bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
+          {selectedChainForRpc()}
+        </span>
+        <h3
+          id="create-rpc-title"
+          class="mb-8 font-['Anton',sans-serif] text-3xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="create-rpc-title"
-            class="relative max-h-[calc(100vh-4rem)] w-full max-w-lg overflow-y-auto border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span class="absolute top-8 right-8 inline-flex items-center border border-b-border/60 bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
-              {selectedChainForRpc()}
-            </span>
-            <h3
-              id="create-rpc-title"
-              class="mb-8 font-['Anton',sans-serif] text-3xl uppercase leading-none tracking-wide text-b-ink"
-            >
-              New RPC
-            </h3>
+          New RPC
+        </h3>
 
-            <form onSubmit={handleCreateRpc} class="flex flex-col gap-6">
-              <Show
-                when={createStep() === 2}
-                fallback={
-                  <>
-                    <div class="flex flex-col gap-2">
-                      <label
-                        for="rpc-address"
-                        class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                      >
-                        Address
-                      </label>
-                      <input
-                        ref={newRpcAddressInput}
-                        id="rpc-address"
-                        type="url"
-                        required
-                        readOnly={createRpcTestStatus() === "testing"}
-                        aria-busy={createRpcTestStatus() === "testing"}
-                        value={newRpcAddress()}
-                        onInput={(e) => {
-                          setNewRpcAddress(e.currentTarget.value);
-                          validateRpcAddressInput(e.currentTarget);
-                          if (createRpcError() === addressHint)
-                            setCreateRpcError(null);
-                          setCreateRpcTestStatus("untested");
-                          setCreateRpcTestResult(null);
-                          setCreateRpcTestError(null);
-                          setCreateRpcSaveConfirm(false);
-                          setCreateProviderAutoInferred(false);
-                          setCreateCapabilitiesAutoInferred(false);
-                          setNewRpcEthGetLogsLimit("");
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            void handleCreateContinue();
-                          }
-                        }}
-                        class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover read-only:cursor-wait read-only:text-b-ink/50 transition-all duration-200"
-                        placeholder="https://rpc.example.com"
-                        title={addressHint}
-                        autocomplete="off"
-                      />
-                      <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
-                        {addressHint}
-                      </p>
-                      <Show when={createRpcTestStatus() === "testing"}>
-                        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-                          <LoadingSpinner class="size-3.5" />
-                          <span>Probing endpoint…</span>
-                        </div>
-                      </Show>
-                      <Show when={createRpcTestStatus() === "passed" && createRpcTestResult()}>
-                        <div class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-green-400">
-                          <div class="flex items-center gap-2">
-                            <CheckmarkIcon class="size-3.5" />
-                            <span>Looks correct</span>
-                          </div>
-                          <Show when={getCompatibilitySummary(createRpcTestResult())}>
-                            <span class="text-[0.65rem] text-b-ink/50">
-                              Compatibility: {getCompatibilitySummary(createRpcTestResult())}
-                            </span>
-                          </Show>
-                        </div>
-                      </Show>
-                      <Show when={createRpcTestStatus() === "failed"}>
-                        <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
-                          <WarningIcon class="size-3.5" />
-                          <span>{createRpcTestError() ?? "RPC validation failed"}</span>
-                        </div>
-                      </Show>
-                    </div>
-
-                    <Show when={createRpcError()}>
-                      <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                        {createRpcError()}
-                      </p>
-                    </Show>
-
-                    <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                      <button
-                        type="button"
-                        onClick={closeCreateRpcModal}
-                        disabled={createRpcLoading()}
-                        class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleCreateContinue()}
-                        disabled={createRpcTestStatus() === "testing"}
-                        class="btn btn-md btn-interactive btn-disabled btn-primary"
-                      >
-                        <Show when={createRpcTestStatus() === "testing"}>
-                          <LoadingSpinner class="size-3.5 text-b-paper" />
-                        </Show>
-                        {createRpcTestStatus() === "testing"
-                          ? "Validating…"
-                          : "Validate & Continue"}
-                      </button>
-                    </div>
-                  </>
-                }
-              >
-                <>
-                  <div class="flex flex-col gap-2">
-                    <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
-                      Address
-                    </label>
-                    <div class="flex h-11 items-center border border-b-border bg-b-field px-4">
-                      <code class="break-all font-mono text-sm font-semibold text-b-ink/70">
-                        {newRpcAddress()}
-                      </code>
-                    </div>
-                    <Show when={createRpcTestResult()}>
-                      <div class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-green-400">
-                        <div class="flex items-center gap-2">
-                          <CheckmarkIcon class="size-3.5" />
-                          <span>Looks correct</span>
-                        </div>
-                        <Show when={getCompatibilitySummary(createRpcTestResult())}>
-                          <span class="text-[0.65rem] text-b-ink/50">
-                            Compatibility: {getCompatibilitySummary(createRpcTestResult())}
-                          </span>
-                        </Show>
-                      </div>
-                    </Show>
-                  </div>
-
-                  <RpcStateFields
-                    idPrefix="rpc"
-                    ethGetLogsLimit={newRpcEthGetLogsLimit()}
-                    reportedEthGetLogsLimit={parseProbeEthGetLogsLimit(
-                      createRpcTestResult()?.ethGetLogsLimit ?? null,
-                    )}
-                    onEthGetLogsLimitChange={setNewRpcEthGetLogsLimit}
-                    providerId={newRpcProviderId()}
-                    providers={providers()}
-                    providersPending={providersState() === "pending"}
-                    providersReady={providersState() === "ready"}
-                    providersError={providersError()?.message ?? null}
-                    providersHref={providersHref()}
-                    providerAutoDetected={createProviderAutoInferred()}
-                    onProviderChange={(providerId) => {
-                      setNewRpcProviderId(providerId);
-                      setCreateProviderAutoInferred(false);
-                    }}
-                    onCreateProvider={closeCreateRpcModal}
-                    selectedCapabilities={newRpcCapabilities()}
-                    reportedCapabilities={
-                      createRpcTestResult()?.capabilities ?? null
-                    }
-                    capabilityErrors={createRpcTestResult()?.errors ?? null}
-                    capabilitiesAutoDetected={
-                      createCapabilitiesAutoInferred()
-                    }
-                    onCapabilitiesChange={(capabilities) => {
-                      setNewRpcCapabilities(capabilities);
-                      setCreateCapabilitiesAutoInferred(false);
-                    }}
-                  />
-
-                  <Show when={createRpcError()}>
-                    <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                      {createRpcError()}
-                    </p>
-                  </Show>
-
-                  <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCreateStep(1);
-                        setCreateRpcTestStatus("untested");
-                      }}
-                      disabled={createRpcLoading()}
-                      class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={
-                        createRpcLoading() ||
-                        !newRpcProviderId() ||
-                        (newRpcCapabilities().has("GetLogs") &&
-                          parsePositiveInteger(newRpcEthGetLogsLimit()) === null) ||
-                        createRpcTestStatus() === "untested" ||
-                        createRpcTestStatus() === "testing"
-                      }
-                      class={`btn btn-md btn-interactive btn-disabled ${
-                        createRpcTestStatus() === "failed" &&
-                        !createRpcSaveConfirm()
-                          ? "btn-warning"
-                          : createRpcTestStatus() === "failed" &&
-                              createRpcSaveConfirm()
-                            ? "btn-danger"
-                            : "btn-primary"
-                      }`}
-                    >
-                      <Show when={createRpcLoading()}>
-                        <LoadingSpinner class="size-3.5 text-b-paper" />
-                      </Show>
-                      {createRpcLoading()
-                        ? "Creating…"
-                        : createRpcTestStatus() === "failed" &&
-                            !createRpcSaveConfirm()
-                          ? "Test Failed - Click to Save Anyway"
-                          : createRpcTestStatus() === "failed" &&
-                              createRpcSaveConfirm()
-                            ? "Confirm Save (Test Failed)"
-                            : "Create RPC"}
-                    </button>
-                  </div>
-                </>
-              </Show>
-            </form>
-          </div>
-        </div>
-      </Show>
-
-      <Show when={editRpcModalOpen() && rpcToEdit()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...editRpcModalBackdropHandlers}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="edit-rpc-title"
-            class="relative max-h-[calc(100vh-4rem)] w-full max-w-lg overflow-y-auto border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span class="absolute top-8 right-8 inline-flex items-center border border-b-border/60 bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
-              {rpcToEdit()?.chain}
-            </span>
-            <h3
-              id="edit-rpc-title"
-              class="mb-8 font-['Anton',sans-serif] text-3xl uppercase leading-none tracking-wide text-b-ink"
-            >
-              Edit RPC
-            </h3>
-
-            <form onSubmit={handleEditRpc} class="flex flex-col">
-              <div class="flex flex-col gap-6">
+        <form onSubmit={handleCreateRpc} class="flex flex-col gap-6">
+          <Show
+            when={createStep() === 2}
+            fallback={
+              <>
                 <div class="flex flex-col gap-2">
-                  <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
+                  <label
+                    for="rpc-address"
+                    class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
+                  >
                     Address
                   </label>
-                  <div class="flex h-11 items-center border border-b-border bg-b-field px-4">
-                    <code class="break-all font-mono text-sm font-semibold text-b-ink/70">
-                      {rpcToEdit()?.address}
-                    </code>
-                  </div>
-                  <Show when={editRpcTestStatus() === "testing"}>
-                    <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-                      <LoadingSpinner class="size-3.5" />
-                      <span>Probing endpoint…</span>
-                    </div>
-                  </Show>
-                  <Show when={editRpcTestStatus() === "passed" && editRpcTestResult()}>
-                    <div class="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wider text-green-400">
-                      <div class="flex items-center gap-2">
-                        <CheckmarkIcon class="size-3.5" />
-                        <span>Looks correct</span>
-                      </div>
-                      <Show when={getCompatibilitySummary(editRpcTestResult())}>
-                        <span class="text-[0.65rem] text-b-ink/50">
-                          Compatibility: {getCompatibilitySummary(editRpcTestResult())}
-                        </span>
-                      </Show>
-                    </div>
-                  </Show>
-                  <Show when={editRpcTestStatus() === "failed"}>
-                    <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
-                      <WarningIcon class="size-3.5" />
-                      <span>{editRpcTestError() ?? "RPC validation failed"}</span>
-                    </div>
-                  </Show>
+                  <input
+                    ref={newRpcAddressInput}
+                    id="rpc-address"
+                    type="url"
+                    required
+                    readOnly={createRpcTestStatus() === "testing"}
+                    aria-busy={createRpcTestStatus() === "testing"}
+                    value={newRpcAddress()}
+                    onInput={(e) => {
+                      setNewRpcAddress(e.currentTarget.value);
+                      validateRpcAddressInput(e.currentTarget);
+                      if (createRpcError() === addressHint)
+                        setCreateRpcError(null);
+                      setCreateRpcTestStatus("untested");
+                      setCreateRpcTestResult(null);
+                      setCreateRpcTestError(null);
+                      setCreateRpcSaveConfirm(false);
+                      setCreateProviderAutoInferred(false);
+                      setCreateCapabilitiesAutoInferred(false);
+                      setNewRpcEthGetLogsLimit("");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleCreateContinue();
+                      }
+                    }}
+                    class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover read-only:cursor-wait read-only:text-b-ink/50 transition-all duration-200"
+                    placeholder="https://rpc.example.com"
+                    title={addressHint}
+                    autocomplete="off"
+                  />
+                  <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+                    {addressHint}
+                  </p>
+                  <ProbeStatusMessages
+                    status={createRpcTestStatus()}
+                    result={createRpcTestResult()}
+                    error={createRpcTestError()}
+                  />
                 </div>
 
-                <RpcStateFields
-                  idPrefix="edit-rpc"
-                  ethGetLogsLimit={editRpcEthGetLogsLimit()}
-                  reportedEthGetLogsLimit={parseProbeEthGetLogsLimit(
-                    editRpcTestResult()?.ethGetLogsLimit ?? null,
-                  )}
-                  onEthGetLogsLimitChange={setEditRpcEthGetLogsLimit}
-                  providerId={editRpcProviderId()}
-                  providers={providers()}
-                  providersPending={providersState() === "pending"}
-                  providersReady={providersState() === "ready"}
-                  providersError={providersError()?.message ?? null}
-                  providersHref={providersHref()}
-                  providerAutoDetected={editProviderAutoInferred()}
-                  onProviderChange={(providerId) => {
-                    setEditRpcProviderId(providerId);
-                    setEditProviderAutoInferred(false);
-                  }}
-                  onCreateProvider={closeEditRpcModal}
-                  selectedCapabilities={editRpcCapabilities()}
-                  reportedCapabilities={editRpcTestResult()?.capabilities ?? null}
-                  capabilityErrors={editRpcTestResult()?.errors ?? null}
-                  onCapabilitiesChange={setEditRpcCapabilities}
-                />
-
-                <Show when={editRpcError()}>
+                <Show when={createRpcError()}>
                   <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                    {editRpcError()}
+                    {createRpcError()}
                   </p>
+                </Show>
+
+                <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={closeCreateRpcModal}
+                    disabled={createRpcLoading()}
+                    class="btn btn-md btn-interactive btn-disabled btn-secondary"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateContinue()}
+                    disabled={createRpcTestStatus() === "testing"}
+                    class="btn btn-md btn-interactive btn-disabled btn-primary"
+                  >
+                    <Show when={createRpcTestStatus() === "testing"}>
+                      <LoadingSpinner class="size-3.5 text-b-paper" />
+                    </Show>
+                    {createRpcTestStatus() === "testing"
+                      ? "Validating…"
+                      : "Validate & Continue"}
+                  </button>
+                </div>
+              </>
+            }
+          >
+            <>
+              <div class="flex flex-col gap-2">
+                <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
+                  Address
+                </label>
+                <div class="flex h-11 items-center border border-b-border px-4">
+                  <code class="break-all font-mono text-sm font-semibold text-b-ink/70">
+                    {newRpcAddress()}
+                  </code>
+                </div>
+                <Show when={createRpcTestResult()}>
+                  {(result) => <ProbeSuccessMessage result={result()} />}
                 </Show>
               </div>
 
-              <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
+              <RpcStateFields
+                idPrefix="rpc"
+                ethGetLogsLimit={newRpcEthGetLogsLimit()}
+                reportedEthGetLogsLimit={parseProbeEthGetLogsLimit(
+                  createRpcTestResult()?.ethGetLogsLimit ?? null,
+                )}
+                onEthGetLogsLimitChange={setNewRpcEthGetLogsLimit}
+                providerId={newRpcProviderId()}
+                providers={providers()}
+                providersPending={providersState() === "pending"}
+                providersReady={providersState() === "ready"}
+                providersError={providersError()?.message ?? null}
+                providersHref={providersHref()}
+                providerAutoDetected={createProviderAutoInferred()}
+                onProviderChange={(providerId) => {
+                  setNewRpcProviderId(providerId);
+                  setCreateProviderAutoInferred(false);
+                }}
+                onCreateProvider={closeCreateRpcModal}
+                selectedCapabilities={newRpcCapabilities()}
+                reportedCapabilities={
+                  createRpcTestResult()?.capabilities ?? null
+                }
+                capabilityErrors={createRpcTestResult()?.errors ?? null}
+                capabilitiesAutoDetected={
+                  createCapabilitiesAutoInferred()
+                }
+                onCapabilitiesChange={(capabilities) => {
+                  setNewRpcCapabilities(capabilities);
+                  setCreateCapabilitiesAutoInferred(false);
+                }}
+              />
+
+              <Show when={createRpcError()}>
+                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+                  {createRpcError()}
+                </p>
+              </Show>
+
+              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
                 <button
                   type="button"
-                  onClick={closeEditRpcModal}
-                  disabled={editRpcLoading()}
-                  class="btn btn-sm btn-interactive btn-disabled btn-secondary"
+                  onClick={() => {
+                    setCreateStep(1);
+                    setCreateRpcTestStatus("untested");
+                  }}
+                  disabled={createRpcLoading()}
+                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
                 >
-                  Cancel
+                  Back
                 </button>
                 <button
                   type="submit"
                   disabled={
-                    editRpcLoading() ||
-                    (editRpcCapabilities().has("GetLogs") &&
-                      parsePositiveInteger(editRpcEthGetLogsLimit()) === null) ||
-                    editRpcTestStatus() === "untested" ||
-                    editRpcTestStatus() === "testing"
+                    createRpcLoading() ||
+                    !newRpcProviderId() ||
+                    (newRpcCapabilities().has("GetLogs") &&
+                      parsePositiveInteger(newRpcEthGetLogsLimit()) === null) ||
+                    createRpcTestStatus() === "untested" ||
+                    createRpcTestStatus() === "testing"
                   }
-                  class={`btn btn-sm btn-interactive btn-disabled ${
-                    editRpcTestStatus() === "failed" && !editRpcSaveConfirm()
+                  class={`btn btn-md btn-interactive btn-disabled ${
+                    createRpcTestStatus() === "failed" &&
+                    !createRpcSaveConfirm()
                       ? "btn-warning"
-                      : editRpcTestStatus() === "failed" && editRpcSaveConfirm()
+                      : createRpcTestStatus() === "failed" &&
+                          createRpcSaveConfirm()
                         ? "btn-danger"
                         : "btn-primary"
                   }`}
                 >
-                  <Show when={editRpcLoading()}>
+                  <Show when={createRpcLoading()}>
                     <LoadingSpinner class="size-3.5 text-b-paper" />
                   </Show>
-                  {editRpcLoading()
-                    ? "Saving…"
-                    : editRpcTestStatus() === "failed" && !editRpcSaveConfirm()
+                  {createRpcLoading()
+                    ? "Creating…"
+                    : createRpcTestStatus() === "failed" &&
+                        !createRpcSaveConfirm()
                       ? "Test Failed - Click to Save Anyway"
-                      : editRpcTestStatus() === "failed" && editRpcSaveConfirm()
+                      : createRpcTestStatus() === "failed" &&
+                          createRpcSaveConfirm()
                         ? "Confirm Save (Test Failed)"
-                        : "Save Changes"}
+                        : "Create RPC"}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      </Show>
+            </>
+          </Show>
+        </form>
+      </Modal>
 
-      <Show when={rpcToDelete()}>
-        <div
-          class="fixed inset-0 z-[55] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...deleteRpcBackdropHandlers}
+      <Modal
+        open={() => rpcToEdit() !== null}
+        onClose={closeEditRpcModal}
+        wide
+        labelledBy="edit-rpc-title"
+        class="relative"
+      >
+        <span class="absolute top-8 right-8 inline-flex items-center border border-b-border/60 bg-b-paper/40 px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/70">
+          {rpcToEdit()?.chain}
+        </span>
+        <h3
+          id="edit-rpc-title"
+          class="mb-8 font-['Anton',sans-serif] text-3xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-rpc-title"
-            class="w-full max-w-md border border-red-500/30 bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
-              Confirm Deletion
-            </p>
-            <h3
-              id="delete-rpc-title"
-              class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-            >
-              Delete RPC
-            </h3>
-            <p class="mb-4 text-sm font-semibold text-b-ink/70">
-              Permanently delete this RPC endpoint?
-            </p>
-            <p class="mb-8 text-xs font-mono text-b-ink/40 break-all">
-              {rpcToDelete()?.address}
-            </p>
+          Edit RPC
+        </h3>
 
-            <Show when={deleteRpcError()}>
-              <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {deleteRpcError()}
+        <form onSubmit={handleEditRpc} class="flex flex-col">
+          <div class="flex flex-col gap-6">
+            <div class="flex flex-col gap-2">
+              <label class="text-xs font-bold uppercase tracking-widest text-b-ink/70">
+                Address
+              </label>
+              <div class="flex h-11 items-center border border-b-border px-4">
+                <code class="break-all font-mono text-sm font-semibold text-b-ink/70">
+                  {rpcToEdit()?.address}
+                </code>
+              </div>
+              <ProbeStatusMessages
+                status={editRpcTestStatus()}
+                result={editRpcTestResult()}
+                error={editRpcTestError()}
+              />
+            </div>
+
+            <RpcStateFields
+              idPrefix="edit-rpc"
+              ethGetLogsLimit={editRpcEthGetLogsLimit()}
+              reportedEthGetLogsLimit={parseProbeEthGetLogsLimit(
+                editRpcTestResult()?.ethGetLogsLimit ?? null,
+              )}
+              onEthGetLogsLimitChange={setEditRpcEthGetLogsLimit}
+              providerId={editRpcProviderId()}
+              providers={providers()}
+              providersPending={providersState() === "pending"}
+              providersReady={providersState() === "ready"}
+              providersError={providersError()?.message ?? null}
+              providersHref={providersHref()}
+              onProviderChange={setEditRpcProviderId}
+              onCreateProvider={closeEditRpcModal}
+              selectedCapabilities={editRpcCapabilities()}
+              reportedCapabilities={editRpcTestResult()?.capabilities ?? null}
+              capabilityErrors={editRpcTestResult()?.errors ?? null}
+              onCapabilitiesChange={setEditRpcCapabilities}
+            />
+
+            <Show when={editRpcError()}>
+              <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+                {editRpcError()}
               </p>
             </Show>
-
-            <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setRpcToDelete(null)}
-                disabled={deleteRpcLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteRpc}
-                disabled={deleteRpcLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-danger"
-              >
-                <Show when={deleteRpcLoading()}>
-                  <LoadingSpinner class="size-3.5" />
-                </Show>
-                {deleteRpcLoading() ? "Deleting…" : "Delete"}
-              </button>
-            </div>
           </div>
-        </div>
-      </Show>
 
-      <Show when={chainToDisable()}>
-        <div
-          class="fixed inset-0 z-[55] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...disableChainBackdropHandlers}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="disable-chain-title"
-            class="w-full max-w-md border border-amber-500/30 bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-amber-400">
-              Confirm Disable
-            </p>
-            <h3
-              id="disable-chain-title"
-              class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+          <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeEditRpcModal}
+              disabled={editRpcLoading()}
+              class="btn btn-sm btn-interactive btn-disabled btn-secondary"
             >
-              Disable Chain
-            </h3>
-            <p class="mb-4 text-sm font-semibold text-b-ink/70">
-              Disable chain{" "}
-              <span class="font-bold text-amber-400">{chainToDisable()}</span>{" "}
-              for {selectedEnvironment()?.name}?
-            </p>
-            <div class="mb-6 border border-amber-500/20 bg-amber-500/10 px-3 py-3">
-              <p class="text-xs font-semibold text-amber-300/80">
-                Existing RPCs will be preserved and can be restored by
-                re-enabling the chain.
-              </p>
-            </div>
-
-            <Show when={disableChainError()}>
-              <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {disableChainError()}
-              </p>
-            </Show>
-
-            <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setChainToDisable(null)}
-                disabled={disableChainLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const chain = chainToDisable();
-                  if (chain) void performDisableChain(chain);
-                }}
-                disabled={disableChainLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-warning"
-              >
-                <Show when={disableChainLoading()}>
-                  <LoadingSpinner class="size-3.5" />
-                </Show>
-                {disableChainLoading() ? "Disabling…" : "Disable Chain"}
-              </button>
-            </div>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={
+                editRpcLoading() ||
+                (editRpcCapabilities().has("GetLogs") &&
+                  parsePositiveInteger(editRpcEthGetLogsLimit()) === null) ||
+                editRpcTestStatus() === "untested" ||
+                editRpcTestStatus() === "testing"
+              }
+              class={`btn btn-sm btn-interactive btn-disabled ${
+                editRpcTestStatus() === "failed" && !editRpcSaveConfirm()
+                  ? "btn-warning"
+                  : editRpcTestStatus() === "failed" && editRpcSaveConfirm()
+                    ? "btn-danger"
+                    : "btn-primary"
+              }`}
+            >
+              <Show when={editRpcLoading()}>
+                <LoadingSpinner class="size-3.5 text-b-paper" />
+              </Show>
+              {editRpcLoading()
+                ? "Saving…"
+                : editRpcTestStatus() === "failed" && !editRpcSaveConfirm()
+                  ? "Test Failed - Click to Save Anyway"
+                  : editRpcTestStatus() === "failed" && editRpcSaveConfirm()
+                    ? "Confirm Save (Test Failed)"
+                    : "Save Changes"}
+            </button>
           </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={() => rpcToDelete() !== null}
+        onClose={closeDeleteRpcModal}
+        tone="danger"
+        zClass="z-[55]"
+        labelledBy="delete-rpc-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
+          Confirm Deletion
+        </p>
+        <h3
+          id="delete-rpc-title"
+          class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+        >
+          Delete RPC
+        </h3>
+        <p class="mb-4 text-sm font-semibold text-b-ink/70">
+          Permanently delete this RPC endpoint?
+        </p>
+        <p class="mb-8 text-xs font-mono text-b-ink/40 break-all">
+          {rpcToDelete()?.address}
+        </p>
+
+        <Show when={deleteRpcError()}>
+          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+            {deleteRpcError()}
+          </p>
+        </Show>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setRpcToDelete(null)}
+            disabled={deleteRpcLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-secondary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteRpc}
+            disabled={deleteRpcLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-danger"
+          >
+            <Show when={deleteRpcLoading()}>
+              <LoadingSpinner class="size-3.5" />
+            </Show>
+            {deleteRpcLoading() ? "Deleting…" : "Delete"}
+          </button>
         </div>
-      </Show>
+      </Modal>
+
+      <Modal
+        open={() => chainToDisable() !== null}
+        onClose={closeDisableChainModal}
+        tone="warning"
+        zClass="z-[55]"
+        labelledBy="disable-chain-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-amber-400">
+          Confirm Disable
+        </p>
+        <h3
+          id="disable-chain-title"
+          class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+        >
+          Disable Chain
+        </h3>
+        <p class="mb-4 text-sm font-semibold text-b-ink/70">
+          Disable chain{" "}
+          <span class="font-bold text-amber-400">{chainToDisable()}</span>{" "}
+          for {selectedEnvironment()?.name}?
+        </p>
+        <div class="mb-6 border border-amber-500/20 bg-amber-500/10 px-3 py-3">
+          <p class="text-xs font-semibold text-amber-300/80">
+            Existing RPCs will be preserved and can be restored by
+            re-enabling the chain.
+          </p>
+        </div>
+
+        <Show when={disableChainError()}>
+          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+            {disableChainError()}
+          </p>
+        </Show>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setChainToDisable(null)}
+            disabled={disableChainLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-secondary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const chain = chainToDisable();
+              if (chain) void performDisableChain(chain);
+            }}
+            disabled={disableChainLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-warning"
+          >
+            <Show when={disableChainLoading()}>
+              <LoadingSpinner class="size-3.5" />
+            </Show>
+            {disableChainLoading() ? "Disabling…" : "Disable Chain"}
+          </button>
+        </div>
+      </Modal>
     </>
   );
 }

@@ -35,10 +35,9 @@ const toneStyles: Record<Tone, {
 type SettingsSectionProps = {
   icon: JSX.Element;
   title: string;
-  subtitle?: string;
+  subtitle: string;
   tone?: Tone;
   headerAction?: JSX.Element;
-  contentClass?: string;
   children?: JSX.Element;
 };
 
@@ -69,23 +68,21 @@ export default function SettingsSection(props: SettingsSectionProps) {
               >
                 {props.title}
               </h2>
-              <Show when={props.subtitle}>
-                <p
-                  class={`text-xs font-bold uppercase tracking-widest ${
-                    toneStyles[tone()].subtitle
-                  }`}
-                >
-                  {props.subtitle}
-                </p>
-              </Show>
+              <p
+                class={`text-xs font-bold uppercase tracking-widest ${
+                  toneStyles[tone()].subtitle
+                }`}
+              >
+                {props.subtitle}
+              </p>
             </div>
           </div>
-          <Show when={props.headerAction}>{props.headerAction}</Show>
+          {props.headerAction}
         </div>
       </div>
 
       <Show when={props.children}>
-        <div class={props.contentClass ?? "p-6"}>{props.children}</div>
+        <div class="p-6">{props.children}</div>
       </Show>
     </section>
   );

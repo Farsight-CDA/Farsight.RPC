@@ -4,7 +4,7 @@ import type {
   RpcRuleSeverity,
 } from "./application-data";
 
-export type RpcCapability =
+type RpcCapability =
   | "Archive"
   | "DebugApi"
   | "DebugJsTracers"
@@ -16,7 +16,7 @@ export type RpcCapability =
   | "SendRawTransaction"
   | "CreateAccessList";
 
-export const allCapabilities: RpcCapability[] = [
+const allCapabilities: RpcCapability[] = [
   "Archive",
   "DebugApi",
   "DebugJsTracers",
@@ -29,7 +29,7 @@ export const allCapabilities: RpcCapability[] = [
   "CreateAccessList",
 ];
 
-export function isKnownCapability(value: string): value is RpcCapability {
+function isKnownCapability(value: string): value is RpcCapability {
   return allCapabilities.includes(value as RpcCapability);
 }
 

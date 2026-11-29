@@ -40,11 +40,7 @@ export default function ErrorGroupGeneralPage() {
     });
     if (!response.ok) {
       throw new Error(
-        await readErrorMessage(
-          response,
-          "Failed to update error group",
-          "An error group with this name already exists.",
-        ),
+        await readErrorMessage(response, "Failed to update error group"),
       );
     }
     await referenceData.refreshErrorGroups();
@@ -74,11 +70,7 @@ export default function ErrorGroupGeneralPage() {
       });
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(
-            response,
-            "Failed to update error group",
-            "An error group with this name already exists.",
-          ),
+          await readErrorMessage(response, "Failed to update error group"),
         );
       }
       await referenceData.refreshErrorGroups();

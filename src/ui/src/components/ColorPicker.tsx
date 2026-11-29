@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 
-export const PRESET_COLORS = [
+const PRESET_COLORS = [
   "#EF4444",
   "#F97316",
   "#EAB308",
@@ -20,18 +20,14 @@ export default function ColorPicker(props: ColorPickerProps) {
   const [customMode, setCustomMode] = createSignal(false);
   const [customValue, setCustomValue] = createSignal("");
 
-  const isPresetActive = () => PRESET_COLORS.includes(props.value);
-
   const isCustomActive = () => !PRESET_COLORS.includes(props.value);
 
   const handlePresetClick = (color: string) => {
-    if (props.disabled) return;
     setCustomMode(false);
     props.onChange(color);
   };
 
   const handleCustomToggle = () => {
-    if (props.disabled) return;
     if (customMode()) {
       setCustomMode(false);
       setCustomValue("");
@@ -71,7 +67,7 @@ export default function ColorPicker(props: ColorPickerProps) {
               type="button"
               disabled={props.disabled}
               onClick={() => handlePresetClick(color)}
-              class="relative size-8 border-2 transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-b-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+              class="size-8 border-2 transition-all duration-150 outline-none disabled:opacity-40 disabled:cursor-not-allowed"
               style={{
                 "background-color": color,
                 "border-color":

@@ -6,7 +6,7 @@ import PlusIcon from "../components/icons/PlusIcon";
 import TrashIcon from "../components/icons/TrashIcon";
 import { useAuth } from "../lib/auth";
 import { useReferenceData } from "../lib/reference-data";
-import { readErrorMessage, validateErrorValue } from "../lib/error-groups";
+import { readErrorMessage } from "../lib/error-groups";
 
 export default function ErrorGroupMatchedPage() {
   const auth = useAuth();
@@ -23,10 +23,42 @@ export default function ErrorGroupMatchedPage() {
   const [formError, setFormError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
 
-  const handleAddError = async () => {
-    const token = auth.token;
+  const saveErrors = async (
+    errors: string[],
+    failureMessage: string,
+    onSaved?: () => void,
+  ) => {
     const g = group();
-    if (!token || !g) return;
+    setFormError(null);
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/RpcErrorGroups/${g.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${auth.token}`,
+        },
+        body: JSON.stringify({
+          name: g.name,
+          action: g.action,
+          errors,
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response, failureMessage));
+      }
+      onSaved?.();
+      await referenceData.refreshErrorGroups();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : failureMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAddError = async () => {
+    const g = group();
+    if (!auth.token || !g) return;
     if (loading()) return;
 
     const value = newError().trim();
@@ -35,88 +67,29 @@ export default function ErrorGroupMatchedPage() {
       return;
     }
 
-    const validation = validateErrorValue(value);
-    if (validation) {
-      setFormError(validation);
-      return;
-    }
-
     if (g.errors.includes(value)) {
       setFormError("This error pattern already exists.");
       return;
     }
 
-    setFormError(null);
-    setLoading(true);
-    try {
-      const response = await fetch(`/api/RpcErrorGroups/${g.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: g.name,
-          action: g.action,
-          errors: [...g.errors, value],
-        }),
-      });
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, "Failed to add error pattern"),
-        );
-      }
-      setNewError("");
-      await referenceData.refreshErrorGroups();
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Failed to add error pattern",
-      );
-    } finally {
-      setLoading(false);
-    }
+    await saveErrors([...g.errors, value], "Failed to add error pattern", () =>
+      setNewError(""),
+    );
   };
 
   const handleRemoveError = async (index: number) => {
-    const token = auth.token;
     const g = group();
-    if (!token || !g) return;
+    if (!auth.token || !g) return;
     if (loading()) return;
 
-    const nextErrors = g.errors.filter((_, i) => i !== index);
-
-    setFormError(null);
-    setLoading(true);
-    try {
-      const response = await fetch(`/api/RpcErrorGroups/${g.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          name: g.name,
-          action: g.action,
-          errors: nextErrors,
-        }),
-      });
-      if (!response.ok) {
-        throw new Error(
-          await readErrorMessage(response, "Failed to remove error pattern"),
-        );
-      }
-      await referenceData.refreshErrorGroups();
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Failed to remove error pattern",
-      );
-    } finally {
-      setLoading(false);
-    }
+    await saveErrors(
+      g.errors.filter((_, i) => i !== index),
+      "Failed to remove error pattern",
+    );
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-6">
+    <div class="flex min-h-0 flex-1 flex-col">
       <section class="flex min-h-0 flex-1 flex-col border border-b-border bg-b-field overflow-hidden">
         <div class="shrink-0 border-b border-b-border bg-b-paper/30 px-6 py-4">
         <div class="flex items-center gap-3">

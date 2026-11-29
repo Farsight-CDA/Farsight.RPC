@@ -8,7 +8,7 @@ import ChevronDownIcon from "../components/icons/ChevronDownIcon";
 import PencilIcon from "../components/icons/PencilIcon";
 import TrashIcon from "../components/icons/TrashIcon";
 import ApiKeyModal from "../components/ApiKeyModal";
-import { createModalBackdropHandlers } from "../lib/createModalBackdropHandlers";
+import Modal from "../components/Modal";
 import { useAuth } from "../lib/auth";
 import { formatLastUsed } from "../lib/format";
 import { useReferenceData } from "../lib/reference-data";
@@ -16,7 +16,6 @@ import {
   useApplicationData,
   type ConsumerApiKeySummary,
 } from "../lib/application-data";
-import { useEscapeKey } from "../lib/useEscapeKey";
 import {
   nameValidationHint,
   nameValidationPattern,
@@ -242,17 +241,8 @@ export default function ApplicationApiKeysPage() {
     setNewKeyName("");
   };
 
-  useEscapeKey(createKeyModalOpen, closeCreateKeyModal);
-  useEscapeKey(
-    () => apiKeyToDelete() !== null,
-    () => setApiKeyToDelete(null),
-  );
-
-  const createKeyModalBackdropHandlers =
-    createModalBackdropHandlers(closeCreateKeyModal);
-  const deleteKeyModalBackdropHandlers = createModalBackdropHandlers(() =>
-    setApiKeyToDelete(null),
-  );
+  const isBusy = () =>
+    createKeyLoading() || deleteKeyLoading() || editApiKeyLoading();
 
   const getEnvironmentName = (environmentId: string) =>
     environments().find((environment) => environment.id === environmentId)
@@ -260,7 +250,7 @@ export default function ApplicationApiKeysPage() {
 
   return (
     <>
-      <div class="flex flex-col gap-6">
+      <div class="flex flex-col">
         <section class="border border-b-border bg-b-field overflow-hidden">
           <div class="border-b border-b-border bg-b-paper/30 px-6 py-4">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -336,7 +326,6 @@ export default function ApplicationApiKeysPage() {
                 apiKeys().length > 0
               }
             >
-              <div>
                 <ul class="flex flex-col gap-4">
                   <For each={apiKeys()}>
                     {(k) => (
@@ -421,11 +410,7 @@ export default function ApplicationApiKeysPage() {
                               <button
                                 type="button"
                                 onClick={() => setApiKeyToView(k)}
-                                disabled={
-                                  createKeyLoading() ||
-                                  deleteKeyLoading() ||
-                                  editApiKeyLoading()
-                                }
+                                disabled={isBusy()}
                                 class="btn btn-sm btn-interactive btn-disabled btn-secondary"
                                 title="View API key"
                               >
@@ -434,11 +419,7 @@ export default function ApplicationApiKeysPage() {
                               <button
                                 type="button"
                                 onClick={() => startEditingApiKey(k)}
-                                disabled={
-                                  createKeyLoading() ||
-                                  deleteKeyLoading() ||
-                                  editApiKeyLoading()
-                                }
+                                disabled={isBusy()}
                                 class="btn btn-sm btn-interactive btn-disabled btn-secondary"
                                 title="Rename API key"
                               >
@@ -450,11 +431,7 @@ export default function ApplicationApiKeysPage() {
                                   setDeleteKeyError(null);
                                   setApiKeyToDelete(k);
                                 }}
-                                disabled={
-                                  createKeyLoading() ||
-                                  deleteKeyLoading() ||
-                                  editApiKeyLoading()
-                                }
+                                disabled={isBusy()}
                                 class="btn btn-sm btn-interactive btn-disabled btn-danger"
                                 title="Revoke API key"
                               >
@@ -467,7 +444,6 @@ export default function ApplicationApiKeysPage() {
                     )}
                   </For>
                 </ul>
-              </div>
             </Show>
 
             <Show
@@ -489,208 +465,190 @@ export default function ApplicationApiKeysPage() {
         </section>
       </div>
 
-      <Show when={createKeyModalOpen()}>
-        <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...createKeyModalBackdropHandlers}
+      <Modal
+        open={createKeyModalOpen}
+        onClose={closeCreateKeyModal}
+        labelledBy="create-key-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
+          Create
+        </p>
+        <h3
+          id="create-key-title"
+          class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
         >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="create-key-title"
-            class="w-full max-w-md border border-b-border bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-b-accent">
-              Create
-            </p>
-            <h3
-              id="create-key-title"
-              class="mb-8 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+          New API Key
+        </h3>
+
+        <form onSubmit={handleCreateKey} class="flex flex-col gap-6">
+          <div class="flex flex-col gap-2">
+            <label
+              for="new-key-name"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
             >
-              New API Key
-            </h3>
-
-            <form onSubmit={handleCreateKey} class="flex flex-col gap-6">
-              <div class="flex flex-col gap-2">
-                <label
-                  for="new-key-name"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Key name
-                </label>
-                <input
-                  id="new-key-name"
-                  type="text"
-                  required
-                  pattern={nameValidationPattern}
-                  value={newKeyName()}
-                  onInput={(event) => {
-                    setNewKeyName(event.currentTarget.value);
-                    setCreateKeyError(null);
-                  }}
-                  placeholder="Production integration"
-                  class="h-11 w-full border border-b-border bg-b-field px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none transition-all duration-200 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
-                  title={nameValidationHint}
-                  autocomplete="off"
-                  autofocus
-                />
-                <p class="text-xs font-semibold text-b-ink/45">
-                  Use a label that identifies the client or integration.
-                </p>
-              </div>
-
-              <div class="flex flex-col gap-2">
-                <label
-                  for="new-key-environment"
-                  class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
-                >
-                  Environment
-                </label>
-                <Show when={environmentsState() === "pending"}>
-                  <div class="flex h-11 items-center gap-2 border border-b-border bg-b-field px-3">
-                    <LoadingSpinner class="size-4" />
-                    <span class="text-xs font-bold uppercase tracking-widest text-b-ink/50">
-                      Loading…
-                    </span>
-                  </div>
-                </Show>
-                <Show when={environmentsError()}>
-                  <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                    {environmentsError()!.message}
-                  </p>
-                </Show>
-                <Show
-                  when={
-                    environmentsState() === "ready" && newKeyEnvironmentId()
-                  }
-                >
-                  <div class="relative">
-                    <select
-                      id="new-key-environment"
-                      value={newKeyEnvironmentId()}
-                      onChange={(e) =>
-                        setNewKeyEnvironmentId(
-                          e.currentTarget.value || undefined,
-                        )
-                      }
-                      class="h-11 w-full appearance-none border border-b-border bg-b-field px-4 pr-10 text-sm font-bold tracking-widest text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200 cursor-pointer"
-                    >
-                      <For each={environments()}>
-                        {(env) => (
-                          <option value={env.id} class="bg-b-field">
-                            {env.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <div class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-                      <ChevronDownIcon class="size-5 text-b-ink/50" />
-                    </div>
-                  </div>
-                </Show>
-              </div>
-
-              <Show when={createKeyError()}>
-                <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                  {createKeyError()}
-                </p>
-              </Show>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={closeCreateKeyModal}
-                  disabled={createKeyLoading()}
-                  class="btn btn-md btn-interactive btn-disabled btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={
-                    createKeyLoading() ||
-                    !newKeyEnvironmentId() ||
-                    newKeyName().trim().length === 0
-                  }
-                  class="btn btn-md btn-interactive btn-disabled btn-primary"
-                >
-                  <Show when={createKeyLoading()}>
-                    <LoadingSpinner class="size-3.5 text-b-paper" />
-                  </Show>
-                  {createKeyLoading() ? "Creating…" : "Create Key"}
-                </button>
-              </div>
-            </form>
+              Key name
+            </label>
+            <input
+              id="new-key-name"
+              type="text"
+              required
+              pattern={nameValidationPattern}
+              value={newKeyName()}
+              onInput={(event) => {
+                setNewKeyName(event.currentTarget.value);
+                setCreateKeyError(null);
+              }}
+              placeholder="Production integration"
+              class="h-11 w-full border border-b-border bg-b-field px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none transition-all duration-200 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
+              title={nameValidationHint}
+              autocomplete="off"
+              autofocus
+            />
+            <p class="text-xs font-semibold text-b-ink/45">
+              Use a label that identifies the client or integration.
+            </p>
           </div>
-        </div>
-      </Show>
 
-      <Show when={apiKeyToDelete()}>
-        <div
-          class="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm px-4 py-8"
-          role="presentation"
-          {...deleteKeyModalBackdropHandlers}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-api-key-title"
-            class="w-full max-w-md border border-red-500/30 bg-b-field p-8 shadow-[0_25px_50px_rgba(0,0,0,0.5)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
-              Revoke Key
-            </p>
-            <h3
-              id="delete-api-key-title"
-              class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+          <div class="flex flex-col gap-2">
+            <label
+              for="new-key-environment"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
             >
-              {apiKeyToDelete()!.name}
-            </h3>
-            <p class="mb-4 text-sm font-semibold text-b-ink/70">
-              Permanently revoke this key for the{" "}
-              <span class="font-bold text-red-400">
-                {getEnvironmentName(apiKeyToDelete()!.environmentId)}
-              </span>
-              {" "}
-              environment?
-            </p>
-            <p class="mb-8 text-xs text-b-ink/40">
-              Clients using this key will stop working immediately.
-            </p>
-
-            <Show when={deleteKeyError()}>
-              <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {deleteKeyError()}
+              Environment
+            </label>
+            <Show when={environmentsState() === "pending"}>
+              <div class="flex h-11 items-center gap-2 border border-b-border bg-b-field px-3">
+                <LoadingSpinner class="size-4" />
+                <span class="text-xs font-bold uppercase tracking-widest text-b-ink/50">
+                  Loading…
+                </span>
+              </div>
+            </Show>
+            <Show when={environmentsError()}>
+              <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+                {environmentsError()!.message}
               </p>
             </Show>
-
-            <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setApiKeyToDelete(null)}
-                disabled={deleteKeyLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-secondary"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteKey}
-                disabled={deleteKeyLoading()}
-                class="btn btn-md btn-interactive btn-disabled btn-danger"
-              >
-                <Show when={deleteKeyLoading()}>
-                  <LoadingSpinner class="size-3.5" />
-                </Show>
-                {deleteKeyLoading() ? "Revoking…" : "Revoke key"}
-              </button>
-            </div>
+            <Show
+              when={
+                environmentsState() === "ready" && newKeyEnvironmentId()
+              }
+            >
+              <div class="relative">
+                <select
+                  id="new-key-environment"
+                  value={newKeyEnvironmentId()}
+                  onChange={(e) =>
+                    setNewKeyEnvironmentId(
+                      e.currentTarget.value || undefined,
+                    )
+                  }
+                  class="h-11 w-full appearance-none border border-b-border bg-b-field px-4 pr-10 text-sm font-bold tracking-widest text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200 cursor-pointer"
+                >
+                  <For each={environments()}>
+                    {(env) => (
+                      <option value={env.id} class="bg-b-field">
+                        {env.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+                <div class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
+                  <ChevronDownIcon class="size-5 text-b-ink/50" />
+                </div>
+              </div>
+            </Show>
           </div>
+
+          <Show when={createKeyError()}>
+            <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+              {createKeyError()}
+            </p>
+          </Show>
+
+          <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeCreateKeyModal}
+              disabled={createKeyLoading()}
+              class="btn btn-md btn-interactive btn-disabled btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={
+                createKeyLoading() ||
+                !newKeyEnvironmentId() ||
+                newKeyName().trim().length === 0
+              }
+              class="btn btn-md btn-interactive btn-disabled btn-primary"
+            >
+              <Show when={createKeyLoading()}>
+                <LoadingSpinner class="size-3.5 text-b-paper" />
+              </Show>
+              {createKeyLoading() ? "Creating…" : "Create Key"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={() => apiKeyToDelete() !== null}
+        onClose={() => setApiKeyToDelete(null)}
+        tone="danger"
+        zClass="z-[60]"
+        labelledBy="delete-api-key-title"
+      >
+        <p class="mb-2 text-xs font-bold uppercase tracking-[0.35em] text-red-400">
+          Revoke Key
+        </p>
+        <h3
+          id="delete-api-key-title"
+          class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
+        >
+          {apiKeyToDelete()!.name}
+        </h3>
+        <p class="mb-4 text-sm font-semibold text-b-ink/70">
+          Permanently revoke this key for the{" "}
+          <span class="font-bold text-red-400">
+            {getEnvironmentName(apiKeyToDelete()!.environmentId)}
+          </span>
+          {" "}
+          environment?
+        </p>
+        <p class="mb-8 text-xs text-b-ink/40">
+          Clients using this key will stop working immediately.
+        </p>
+
+        <Show when={deleteKeyError()}>
+          <p class="mb-6 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+            {deleteKeyError()}
+          </p>
+        </Show>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => setApiKeyToDelete(null)}
+            disabled={deleteKeyLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-secondary"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteKey}
+            disabled={deleteKeyLoading()}
+            class="btn btn-md btn-interactive btn-disabled btn-danger"
+          >
+            <Show when={deleteKeyLoading()}>
+              <LoadingSpinner class="size-3.5" />
+            </Show>
+            {deleteKeyLoading() ? "Revoking…" : "Revoke key"}
+          </button>
         </div>
-      </Show>
+      </Modal>
 
       <ApiKeyModal
         apiKey={apiKeyToView}

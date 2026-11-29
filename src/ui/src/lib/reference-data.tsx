@@ -11,7 +11,7 @@ import { useAuth } from "./auth";
 
 type LoadState = "idle" | "pending" | "refreshing" | "ready" | "errored";
 
-export type ApplicationSummary = {
+type ApplicationSummary = {
   id: string;
   name: string;
   apiKeyCount: number;
@@ -19,7 +19,7 @@ export type ApplicationSummary = {
   color: string;
 };
 
-export type WalletSummary = {
+type WalletSummary = {
   id: string;
   name: string;
   privateKeyCount: number;

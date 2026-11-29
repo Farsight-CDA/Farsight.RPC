@@ -20,27 +20,20 @@ const ErrorGroupLayout: ParentComponent = (props) => {
     () => errorGroups().find((g) => g.id === groupId()) ?? null,
   );
 
-  const getActiveTab = () => {
-    const path = location.pathname;
-    if (path.includes("/matched")) return "matched";
-    return "general";
-  };
+  const isMatchedTab = () => location.pathname.includes("/matched");
 
   return (
     <main class="flex flex-1 flex-col min-h-0">
       <Show
-        when={errorGroupsState() === "pending" || errorGroupsState() === "idle"}
-      >
-        <div class="flex flex-1 items-center justify-center">
-          <div class="flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-b-ink/80">
-            <LoadingSpinner class="size-5" />
-            Loading error group…
-          </div>
-        </div>
-      </Show>
-
-      <Show
         when={errorGroupsState() !== "pending" && errorGroupsState() !== "idle"}
+        fallback={
+          <div class="flex flex-1 items-center justify-center">
+            <div class="flex items-center gap-3 text-xs font-bold uppercase tracking-widest text-b-ink/80">
+              <LoadingSpinner class="size-5" />
+              Loading error group…
+            </div>
+          </div>
+        }
       >
         <Show
           when={group()}
@@ -62,19 +55,19 @@ const ErrorGroupLayout: ParentComponent = (props) => {
           <DetailPageHeader
             backHref="/errors"
             backLabel="Error Groups"
-            title={<>{group()!.name}</>}
+            title={group()!.name}
             tabs={[
               {
                 href: `/errors/${groupId()}/general`,
                 label: "General",
                 icon: <SettingsIcon class="size-3.5" />,
-                active: getActiveTab() === "general",
+                active: !isMatchedTab(),
               },
               {
                 href: `/errors/${groupId()}/matched`,
                 label: "Matched Errors",
                 icon: <ErrorGroupIcon class="size-3.5" />,
-                active: getActiveTab() === "matched",
+                active: isMatchedTab(),
               },
             ]}
           />

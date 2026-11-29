@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show, type Accessor } from "solid-js";
+import { createCopyFeedback } from "../lib/createCopyFeedback";
 import CheckmarkIcon from "./icons/CheckmarkIcon";
 import CopyIcon from "./icons/CopyIcon";
 import EyeIcon from "./icons/EyeIcon";
@@ -17,15 +18,14 @@ export default function ApiKeyModal(props: ApiKeyModalProps) {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [revealed, setRevealed] = createSignal(false);
-  const [copied, setCopied] = createSignal(false);
-  let copyFeedbackTimer: ReturnType<typeof setTimeout> | undefined;
+  const keyCopy = createCopyFeedback();
 
   const load = async (apiKeyId: string) => {
     setError(null);
     setLoading(true);
     setKeyValue(null);
     setRevealed(false);
-    setCopied(false);
+    keyCopy.reset();
     try {
       setKeyValue(await props.loadKey(apiKeyId));
     } catch (err) {
@@ -45,25 +45,12 @@ export default function ApiKeyModal(props: ApiKeyModalProps) {
   const closeModal = () => {
     props.onClose();
     setRevealed(false);
-    setCopied(false);
-    if (copyFeedbackTimer !== undefined) {
-      clearTimeout(copyFeedbackTimer);
-      copyFeedbackTimer = undefined;
-    }
+    keyCopy.reset();
   };
 
   const handleCopy = () => {
     const value = keyValue();
-    if (value === null) return;
-    void navigator.clipboard.writeText(value);
-    if (copyFeedbackTimer !== undefined) {
-      clearTimeout(copyFeedbackTimer);
-    }
-    setCopied(true);
-    copyFeedbackTimer = setTimeout(() => {
-      setCopied(false);
-      copyFeedbackTimer = undefined;
-    }, 2000);
+    if (value !== null) keyCopy.copy(value);
   };
 
   const handleViewClick = () => {
@@ -79,9 +66,7 @@ export default function ApiKeyModal(props: ApiKeyModalProps) {
 
   return (
     <Modal open={() => props.apiKey() !== null} onClose={closeModal}>
-      <h3
-        class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink"
-      >
+      <h3 class="mb-4 font-['Anton',sans-serif] text-4xl uppercase leading-none tracking-wide text-b-ink">
         {loading() ? "Loading…" : "API Key"}
       </h3>
 
@@ -135,12 +120,12 @@ export default function ApiKeyModal(props: ApiKeyModalProps) {
           disabled={loading() || keyValue() === null}
           class="btn btn-md btn-interactive btn-disabled btn-primary"
         >
-          {copied() ? (
+          {keyCopy.copied() ? (
             <CheckmarkIcon class="size-4 text-b-paper" />
           ) : (
             <CopyIcon class="size-4" />
           )}
-          {copied() ? "Copied" : "Copy"}
+          {keyCopy.copied() ? "Copied" : "Copy"}
         </button>
       </div>
     </Modal>

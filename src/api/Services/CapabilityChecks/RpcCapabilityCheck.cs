@@ -45,6 +45,8 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
 
     public RpcCapability Capability { get; } = capability;
 
+    public virtual bool RequiresLatestBlockNumber => false;
+
     public virtual bool AppliesTo(IEtherClient client)
         => true;
 

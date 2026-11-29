@@ -20,6 +20,8 @@ public sealed class CreateAccessListCheck() : RpcCapabilityCheck(RpcCapability.C
         StringComparison.OrdinalIgnoreCase
     );
 
+    public override bool RequiresLatestBlockNumber => true;
+
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
         ulong latestBlockNumber,

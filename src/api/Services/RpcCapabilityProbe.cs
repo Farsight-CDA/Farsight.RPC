@@ -1,6 +1,5 @@
 using EtherSharp.Client;
 using EtherSharp.Query;
-using EtherSharp.RPC.Modules.Eth;
 using Farsight.Common;
 using Farsight.Rpc.Api.Services.CapabilityChecks;
 using Farsight.Rpc.Types;
@@ -28,13 +27,13 @@ public sealed partial class RpcCapabilityProbe : Transient
 
         var (latestBlockNumber, latestBlockTime, compatibility) = await client.InitializeAsync(
             IQuery.Combine(
-                IQuery.GetBlockNumber(),
+                IQuery.GetBlockHeight(),
                 IQuery.GetBlockTimestamp(),
                 IQuery.GetCompatibilityReport()),
             cancellationToken: cancellationToken
         );
 
-        var results = await RunChecksAsync(client, RpcCapabilityCheck.All, cancellationToken);
+        var results = await RunChecksAsync(client, RpcCapabilityCheck.All, latestBlockNumber, cancellationToken);
 
         var capabilities = new List<RpcCapability>(results.Count);
         var errors = new List<RpcCapabilityError>();
@@ -79,20 +78,22 @@ public sealed partial class RpcCapabilityProbe : Transient
     public static async Task<IReadOnlyDictionary<RpcCapability, CapabilityProbeResult>> RunChecksAsync(
         IEtherClient client,
         IEnumerable<RpcCapabilityCheck> checks,
+        ulong? latestBlockNumber,
         CancellationToken cancellationToken
     )
     {
-        ulong latestBlockNumber = await client.AsInternal().Provider
-            .GetRequiredService<IEthRpcModule>()
-            .BlockNumberAsync(cancellationToken: cancellationToken);
+        var applicableChecks = checks.Where(check => check.AppliesTo(client)).ToArray();
+
+        if(latestBlockNumber is null && applicableChecks.Any(check => check.RequiresLatestBlockNumber))
+        {
+            throw new ArgumentNullException(nameof(latestBlockNumber), "A requested check requires the latest block number.");
+        }
 
         var results = new Dictionary<RpcCapability, CapabilityProbeResult>();
-        foreach(var check in checks)
+        foreach(var check in applicableChecks)
         {
-            if(check.AppliesTo(client))
-            {
-                results[check.Capability] = await check.RunAsync(client, latestBlockNumber, cancellationToken);
-            }
+            // Only checks that do not require the block number can observe the fallback.
+            results[check.Capability] = await check.RunAsync(client, latestBlockNumber ?? 0, cancellationToken);
         }
         return results;
     }

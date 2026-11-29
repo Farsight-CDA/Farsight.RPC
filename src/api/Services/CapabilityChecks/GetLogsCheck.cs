@@ -13,6 +13,8 @@ public sealed partial class GetLogsCheck() : RpcCapabilityCheck(RpcCapability.Ge
     private const ulong MAXIMUM_RANGE = 100_000;
     private static readonly ulong[] _fallbackRanges = [10_000, 5_000, 2_000, 1_000, 500, 100];
 
+    public override bool RequiresLatestBlockNumber => true;
+
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
         ulong latestBlockNumber,

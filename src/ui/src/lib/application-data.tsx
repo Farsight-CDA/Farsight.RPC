@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onCleanup,
   untrack,
   useContext,
   type Accessor,
@@ -94,6 +95,11 @@ type PublicRpc = {
   address: string;
 };
 
+// "NotReady" means the server is still validating public RPCs after startup.
+export type PublicRpcsStatus = "Disabled" | "NotReady" | "Ready";
+
+const PUBLIC_RPCS_NOT_READY_POLL_MS = 15_000;
+
 type ApplicationDetail = {
   id: string;
   name: string;
@@ -120,6 +126,7 @@ type ApplicationDataContextValue = {
   checks: ListController<ApplicationRpcCheck>;
   rpcs: ListController<ApplicationRpc>;
   publicRpcs: ListController<PublicRpc>;
+  publicRpcsStatusByEnvironment: Accessor<Record<string, PublicRpcsStatus>>;
   rpcsByEnvironment: Accessor<Record<string, ApplicationRpc[]>>;
   refreshApplication: () => Promise<void>;
   refreshRpcs: () => Promise<void>;
@@ -214,6 +221,8 @@ export function ApplicationDataProvider(props: ParentProps) {
   const [publicRpcsError, setPublicRpcsError] = createSignal<Error | null>(
     null,
   );
+  const [publicRpcsStatusByEnvironment, setPublicRpcsStatusByEnvironment] =
+    createSignal<Record<string, PublicRpcsStatus>>({});
 
   const selectedEnvironmentId = createMemo(() => {
     const availableEnvironments = environments();
@@ -254,6 +263,7 @@ export function ApplicationDataProvider(props: ParentProps) {
     setPublicRpcs([]);
     setPublicRpcsState("idle");
     setPublicRpcsError(null);
+    setPublicRpcsStatusByEnvironment({});
   };
 
   const clear = () => {
@@ -393,6 +403,7 @@ export function ApplicationDataProvider(props: ParentProps) {
                   "tagIds" | "invalidTagIds" | "lastProbe"
                 >[];
                 publicRpcs: Omit<PublicRpc, "environmentId">[];
+                publicRpcsStatus: PublicRpcsStatus;
                 tagIdsByRpcId: Record<string, string[]>;
                 invalidTagIdsByRpcId: Record<string, string[]>;
                 lastProbeByRpcId: Record<string, RpcProbeSummary>;
@@ -411,6 +422,7 @@ export function ApplicationDataProvider(props: ParentProps) {
                   ...rpc,
                   environmentId: environment.id,
                 })),
+                publicRpcsStatus: data.publicRpcsStatus,
               };
             }),
           ),
@@ -419,6 +431,11 @@ export function ApplicationDataProvider(props: ParentProps) {
         setRpcs(results.flatMap((group) => group.rpcs));
         setRpcsState("ready");
         setPublicRpcs(results.flatMap((group) => group.publicRpcs));
+        setPublicRpcsStatusByEnvironment(
+          Object.fromEntries(
+            results.map((group) => [group.environmentId, group.publicRpcsStatus]),
+          ),
+        );
         setPublicRpcsState("ready");
         setLoadedRpcsKey(requestKey);
       } catch (error) {
@@ -604,6 +621,20 @@ export function ApplicationDataProvider(props: ParentProps) {
     setPublicRpcsState("ready");
   });
 
+  // Public RPCs appear once the server finishes its first validation run, so poll until then.
+  createEffect(() => {
+    const waitingForPublicRpcs = Object.values(
+      publicRpcsStatusByEnvironment(),
+    ).includes("NotReady");
+    if (!waitingForPublicRpcs) return;
+
+    const timer = setTimeout(
+      () => void untrack(refreshRpcs),
+      PUBLIC_RPCS_NOT_READY_POLL_MS,
+    );
+    onCleanup(() => clearTimeout(timer));
+  });
+
   const rpcsByEnvironment = createMemo(() => {
     const grouped: Record<string, ApplicationRpc[]> = {};
     for (const rpc of rpcs()) {
@@ -662,6 +693,7 @@ export function ApplicationDataProvider(props: ParentProps) {
       state: publicRpcsState,
       error: publicRpcsError,
     },
+    publicRpcsStatusByEnvironment,
     rpcsByEnvironment,
     refreshApplication,
     refreshRpcs,

@@ -98,17 +98,23 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .GroupBy(rpc => rpc.Chain)
             .ToDictionary(group => group.Key, group => group.Select(rpc => MapRpc(rpc, tagsByRpcId[rpc.Id])).ToImmutableArray());
 
-        var publicRpcs = environment.EnablePublicRpcs
-            ? environment.Chains
-                .Select(chain => new { Chain = chain, Rpcs = publicRpcRegistry.GetWorkingRpcs(chain) })
+        var publicRpcsState = environment.EnablePublicRpcs
+            ? publicRpcRegistry.State
+            : PublicRpcRegistryState.Disabled.Instance;
+        var readyPublicRpcs = publicRpcsState as PublicRpcRegistryState.Ready;
+
+        var publicRpcs = readyPublicRpcs is null
+            ? []
+            : environment.Chains
+                .Select(chain => new { Chain = chain, Rpcs = readyPublicRpcs.GetRpcs(chain) })
                 .Where(group => group.Rpcs.Length > 0)
-                .ToDictionary(group => group.Chain, group => group.Rpcs)
-            : [];
+                .ToDictionary(group => group.Chain, group => group.Rpcs);
 
         await Send.OkAsync(new ApiKeyRpcsDto(
             responseRpcs,
             publicRpcs,
-            environment.EnablePublicRpcs ? publicRpcRegistry.LastUpdatedAt : null,
+            publicRpcsState.Status,
+            readyPublicRpcs?.UpdatedAt,
             providers,
             errorGroups
         ), ct);

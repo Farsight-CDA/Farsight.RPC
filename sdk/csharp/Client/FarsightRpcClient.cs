@@ -57,13 +57,23 @@ public sealed class FarsightRpcClient : IFarsightRpcClient
                         Tags = rpc.Tags,
                     }).ToImmutableArray()
                 );
-                var publicRpcs = result.PublicRpcs.ToDictionary(
-                    group => ChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
-                        ?? throw new InvalidOperationException($"RPC response referenced unknown chain '{group.Key}'."),
-                    group => group.Value
-                );
+                PublicRpcsState publicRpcs = result.PublicRpcsStatus switch
+                {
+                    PublicRpcsStatus.Disabled => PublicRpcsState.Disabled.Instance,
+                    PublicRpcsStatus.NotReady => PublicRpcsState.NotReady.Instance,
+                    PublicRpcsStatus.Ready => new PublicRpcsState.Ready(
+                        result.PublicRpcs.ToDictionary(
+                            group => ChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
+                                ?? throw new InvalidOperationException($"RPC response referenced unknown chain '{group.Key}'."),
+                            group => group.Value
+                        ),
+                        result.PublicRpcsUpdatedAt
+                            ?? throw new InvalidOperationException("RPC response reported ready public RPCs without an update timestamp.")
+                    ),
+                    _ => throw new InvalidOperationException($"RPC response reported unknown public RPC status '{result.PublicRpcsStatus}'.")
+                };
 
-                return new GetRpcsResult.Success(rpcs, publicRpcs, result.PublicRpcsUpdatedAt, result.Providers, result.ErrorGroups);
+                return new GetRpcsResult.Success(rpcs, publicRpcs, result.Providers, result.ErrorGroups);
             default:
                 response.EnsureSuccessStatusCode();
                 throw new InvalidOperationException();

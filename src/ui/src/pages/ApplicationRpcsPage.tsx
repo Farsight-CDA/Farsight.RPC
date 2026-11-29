@@ -134,6 +134,14 @@ export default function ApplicationRpcsPage() {
       ),
   );
 
+  const publicRpcsNotReady = () => {
+    const environmentId = environment.selectedEnvironmentId();
+    return (
+      environmentId !== undefined &&
+      applicationData.publicRpcsStatusByEnvironment()[environmentId] === "NotReady"
+    );
+  };
+
   const chainFailures = createMemo(() => {
     const chain = activeChain();
     const environmentId = environment.selectedEnvironmentId();
@@ -650,6 +658,18 @@ export default function ApplicationRpcsPage() {
                         <p class="py-10 text-center text-xs font-semibold uppercase tracking-wider text-b-ink/40">
                           No RPCs match the filters.
                         </p>
+                      </Show>
+
+                      <Show when={publicRpcsNotReady()}>
+                        <div class="flex items-center gap-3 border-b border-b-border/50 px-6 py-3">
+                          <LoadingSpinner class="size-3.5 text-b-ink/40" />
+                          <span class="border border-b-accent/30 bg-b-accent/10 px-1.5 text-[0.6rem] font-bold uppercase tracking-wider text-b-accent">
+                            Public
+                          </span>
+                          <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/40">
+                            Validating public endpoints · available shortly after server startup
+                          </span>
+                        </div>
                       </Show>
 
                       <Show when={chainPublicRpcs().length > 0}>

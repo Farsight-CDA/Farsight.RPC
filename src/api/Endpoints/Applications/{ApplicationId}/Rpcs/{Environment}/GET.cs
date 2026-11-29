@@ -24,6 +24,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
     public new sealed record Response(
         RpcEndpoint[] Rpcs,
         PublicRpc[] PublicRpcs,
+        PublicRpcsStatus PublicRpcsStatus,
         Dictionary<Guid, Guid[]> TagIdsByRpcId,
         Dictionary<Guid, Guid[]> InvalidTagIdsByRpcId,
         Dictionary<Guid, ProbeSummary> LastProbeByRpcId
@@ -82,9 +83,13 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .Select(environment => new { environment.Chains, environment.EnablePublicRpcs })
             .SingleAsync(ct);
 
-        var publicRpcs = publicRpcSettings.EnablePublicRpcs
+        var publicRpcsState = publicRpcSettings.EnablePublicRpcs
+            ? publicRpcRegistry.State
+            : PublicRpcRegistryState.Disabled.Instance;
+
+        var publicRpcs = publicRpcsState is PublicRpcRegistryState.Ready readyPublicRpcs
             ? publicRpcSettings.Chains
-                .SelectMany(chain => publicRpcRegistry.GetWorkingRpcs(chain).Select(address => new PublicRpc(chain, address)))
+                .SelectMany(chain => readyPublicRpcs.GetRpcs(chain).Select(address => new PublicRpc(chain, address)))
                 .ToArray()
             : [];
 
@@ -101,6 +106,6 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 static rpc => rpc.Id,
                 static rpc => new ProbeSummary(rpc.LastProbe!.ProbedAt, rpc.LastProbe.Capabilities, rpc.LastProbe.EthGetLogsLimit));
 
-        await Send.OkAsync(new Response(rpcs, publicRpcs, tagIdsByRpcId, invalidTagIdsByRpcId, lastProbeByRpcId), ct);
+        await Send.OkAsync(new Response(rpcs, publicRpcs, publicRpcsState.Status, tagIdsByRpcId, invalidTagIdsByRpcId, lastProbeByRpcId), ct);
     }
 }

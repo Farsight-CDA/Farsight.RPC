@@ -15,14 +15,16 @@ public partial interface IFarsightRpcClient
         /// Represents a successful RPC lookup.
         /// </summary>
         /// <param name="Rpcs">The RPC endpoints available to the provided API key, grouped by chain metadata.</param>
-        /// <param name="PublicRpcs">The public RPC endpoints available to the provided API key, grouped by chain metadata.</param>
-        /// <param name="PublicRpcsUpdatedAt">The timestamp of the last successful public RPC registry refresh.</param>
+        /// <param name="PublicRpcs">
+        /// The public RPC endpoints available to the provided API key.
+        /// <see cref="PublicRpcsState.NotReady"/> means the server is still validating public RPCs after startup.
+        /// <paramref name="Rpcs"/> can be used immediately; call <see cref="GetRpcsAsync"/> again later to get the public endpoints.
+        /// </param>
         /// <param name="Providers">The providers referenced by the returned RPC endpoints.</param>
         /// <param name="ErrorGroups">The globally configured RPC error groups.</param>
         public sealed record Success(
             Dictionary<ChainMetadata, ImmutableArray<RpcEndpoint>> Rpcs,
-            Dictionary<ChainMetadata, ImmutableArray<Uri>> PublicRpcs,
-            DateTimeOffset? PublicRpcsUpdatedAt,
+            PublicRpcsState PublicRpcs,
             ImmutableArray<RpcProviderDto> Providers,
             ImmutableArray<RpcErrorGroupDto> ErrorGroups
         ) : GetRpcsResult;
@@ -34,6 +36,39 @@ public partial interface IFarsightRpcClient
         {
             internal static InvalidApiKey Instance { get; } = new();
         }
+    }
+
+    /// <summary>
+    /// Represents the availability of public RPC endpoints for an API key.
+    /// </summary>
+    public closed record PublicRpcsState
+    {
+        /// <summary>
+        /// Represents an environment that has public RPCs disabled, or a server that does not probe public RPCs.
+        /// </summary>
+        public sealed record Disabled : PublicRpcsState
+        {
+            internal static Disabled Instance { get; } = new();
+        }
+
+        /// <summary>
+        /// Represents a server that has not completed its first public RPC validation yet.
+        /// This is transient; retry the request later to get the public endpoints.
+        /// </summary>
+        public sealed record NotReady : PublicRpcsState
+        {
+            internal static NotReady Instance { get; } = new();
+        }
+
+        /// <summary>
+        /// Represents validated public RPC endpoints.
+        /// </summary>
+        /// <param name="Rpcs">The validated public RPC endpoints, grouped by chain metadata. Chains without working public endpoints are omitted.</param>
+        /// <param name="UpdatedAt">The timestamp of the last successful public RPC registry refresh.</param>
+        public sealed record Ready(
+            Dictionary<ChainMetadata, ImmutableArray<Uri>> Rpcs,
+            DateTimeOffset UpdatedAt
+        ) : PublicRpcsState;
     }
 
     /// <summary>

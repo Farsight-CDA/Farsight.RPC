@@ -21,11 +21,12 @@ public partial class PublicRpcRegistry : Singleton
     [Inject]
     private readonly IMeterFactory _meterFactory;
 
-    private ImmutableDictionary<string, ImmutableArray<Uri>> _publicRpcs = [];
-    public DateTimeOffset? LastUpdatedAt { get; private set; }
-
-    public ImmutableArray<Uri> GetWorkingRpcs(string chain)
-        => _publicRpcs.TryGetValue(chain, out var endpoints) ? endpoints : [];
+    /// <summary>
+    /// The current registry state. Starts as <see cref="PublicRpcRegistryState.NotReady"/> until the first
+    /// refresh completes and stays <see cref="PublicRpcRegistryState.Ready"/> with the last successful
+    /// result if later refreshes fail.
+    /// </summary>
+    public PublicRpcRegistryState State { get; private set; } = PublicRpcRegistryState.NotReady.Instance;
 
     protected override Task InitializeAsync(CancellationToken cancellationToken)
     {
@@ -35,23 +36,25 @@ public partial class PublicRpcRegistry : Singleton
             description: "Validated public RPC endpoints in the registry, by chain and transport."
         );
 
-#if DEBUG
-        _logger.LogInformation("Public RPC probing is disabled in Debug builds");
+        if(!_publicRpcConfiguration.Enabled)
+        {
+            _logger.LogInformation("Public RPC probing is disabled by configuration");
+            State = PublicRpcRegistryState.Disabled.Instance;
+        }
+
         return Task.CompletedTask;
-#else
-        return RefreshPublicRPCsAsync(cancellationToken);
-#endif
     }
 
-#if DEBUG
-    protected override Task RunAsync(CancellationToken cancellationToken)
-        => Task.CompletedTask;
-#else
     protected override async Task RunAsync(CancellationToken cancellationToken)
     {
+        if(!_publicRpcConfiguration.Enabled)
+        {
+            return;
+        }
+
         using var timer = new PeriodicTimer(_publicRpcConfiguration.RefreshInterval);
 
-        while(await timer.WaitForNextTickAsync(cancellationToken))
+        do
         {
             try
             {
@@ -62,15 +65,19 @@ public partial class PublicRpcRegistry : Singleton
                 _logger.LogError(ex, "Exception while refreshing public RPCs");
             }
         }
+        while(await timer.WaitForNextTickAsync(cancellationToken));
     }
-#endif
 
     private IEnumerable<Measurement<int>> ObservePublicRpcCounts()
     {
-        var publicRpcs = _publicRpcs;
+        if(State is not PublicRpcRegistryState.Ready ready)
+        {
+            yield break;
+        }
+
         foreach(var chain in ChainRegistry.Chains)
         {
-            var endpoints = publicRpcs.TryGetValue(chain.Name, out var registeredEndpoints) ? registeredEndpoints : [];
+            var endpoints = ready.GetRpcs(chain.Name);
             int webSocketCount = endpoints.Count(static address => address.Scheme is "ws" or "wss");
             var chainTag = new KeyValuePair<string, object?>("chain", chain.Name);
 
@@ -120,13 +127,15 @@ public partial class PublicRpcRegistry : Singleton
             }
         });
 
-        _publicRpcs = results
-            .GroupBy(x => x.ChainId)
-            .ToImmutableDictionary(
-                x => ChainRegistry.Chains.First(y => y.ChainId == x.Key).Name,
-                x => x.Select(y => y.Address).ToImmutableArray()
-            );
-        LastUpdatedAt = DateTimeOffset.UtcNow;
+        State = new PublicRpcRegistryState.Ready(
+            results
+                .GroupBy(x => x.ChainId)
+                .ToImmutableDictionary(
+                    x => ChainRegistry.Chains.First(y => y.ChainId == x.Key).Name,
+                    x => x.Select(y => y.Address).ToImmutableArray()
+                ),
+            DateTimeOffset.UtcNow
+        );
 
         _logger.LogInformation("Public RPC refresh completed, stored {validCount} / {totalCount} public endpoints",
             results.Count, candidates.Length);

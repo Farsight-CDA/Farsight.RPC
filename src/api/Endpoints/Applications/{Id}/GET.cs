@@ -25,6 +25,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
     public sealed record RuleSummary(
         Guid Id,
         Guid EnvironmentId,
+        string Name,
         string[] Chains,
         RpcCapability[] AllOf,
         RpcCapability[] AnyOf,
@@ -83,7 +84,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             .Where(rule => rule.ApplicationId == req.ApplicationId)
             .OrderBy(rule => rule.Environment!.Name)
             .ThenBy(rule => rule.Id)
-            .Select(rule => new RuleSummary(rule.Id, rule.EnvironmentId, rule.Chains, rule.AllOf, rule.AnyOf, rule.Severity))
+            .Select(rule => new RuleSummary(rule.Id, rule.EnvironmentId, rule.Name, rule.Chains, rule.AllOf, rule.AnyOf, rule.Severity))
             .ToArrayAsync(ct);
 
         await Send.OkAsync(new Response(

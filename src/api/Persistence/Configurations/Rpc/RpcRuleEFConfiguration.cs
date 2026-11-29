@@ -27,6 +27,7 @@ internal sealed class RpcRuleEFConfiguration : IEntityTypeConfiguration<RpcRule>
         entity.Property(x => x.Id);
         entity.Property(x => x.ApplicationId);
         entity.Property(x => x.EnvironmentId);
+        entity.Property(x => x.Name);
         entity.PrimitiveCollection(x => x.Chains)
             .HasColumnType("text[]")
             .Metadata.SetValueComparer(_chainsComparer);

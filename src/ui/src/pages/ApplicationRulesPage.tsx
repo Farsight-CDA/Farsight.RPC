@@ -20,6 +20,11 @@ import {
 import { useEnvironment } from "../lib/environment-context";
 import { useEscapeKey } from "../lib/useEscapeKey";
 import { useReferenceData } from "../lib/reference-data";
+import {
+  nameValidationHint,
+  nameValidationPattern,
+  validateName,
+} from "../lib/name-validation";
 
 const allCapabilities: RpcCapability[] = [
   "Archive",
@@ -137,17 +142,20 @@ function validateCapabilities(
 }
 
 function buildRuleBody(
+  name: string,
   chains: string[],
   allOf: RpcCapability[],
   anyOf: RpcCapability[],
   severity: RpcRuleSeverity,
 ): {
+  name: string;
   chains: string[];
   allOf: RpcCapability[];
   anyOf: RpcCapability[];
   severity: RpcRuleSeverity;
 } {
   return {
+    name,
     chains: [...chains].sort(),
     allOf: [...allOf].sort(),
     anyOf: [...anyOf].sort(),
@@ -176,6 +184,7 @@ export default function ApplicationRulesPage() {
   const [modalMode, setModalMode] = createSignal<"create" | "edit">("create");
   const [editingRuleId, setEditingRuleId] = createSignal<string | null>(null);
   const [modalEnvironmentId, setModalEnvironmentId] = createSignal<string>("");
+  const [name, setName] = createSignal("");
   const [chains, setChains] = createSignal<string[]>([]);
   const [chainPickerOpen, setChainPickerOpen] = createSignal(false);
   const [chainFilter, setChainFilter] = createSignal("");
@@ -223,6 +232,7 @@ export default function ApplicationRulesPage() {
   const openCreateModal = () => {
     setModalMode("create");
     setEditingRuleId(null);
+    setName("");
     setChains([]);
     setChainPickerOpen(false);
     setChainFilter("");
@@ -237,6 +247,7 @@ export default function ApplicationRulesPage() {
     setModalMode("edit");
     setEditingRuleId(rule.id);
     setModalEnvironmentId(rule.environmentId);
+    setName(rule.name);
     setChains(rule.chains);
     setChainPickerOpen(false);
     setChainFilter("");
@@ -317,7 +328,8 @@ export default function ApplicationRulesPage() {
     const appId = applicationData.applicationId();
     if (!token || !appId) return;
 
-    const validationError = validateCapabilities(allOf(), anyOf());
+    const validationError =
+      validateName(name()) ?? validateCapabilities(allOf(), anyOf());
     if (validationError) {
       setModalError(validationError);
       return;
@@ -334,7 +346,7 @@ export default function ApplicationRulesPage() {
       if (!environmentId) {
         throw new Error("Select an environment.");
       }
-      const body = buildRuleBody(chains(), allOf(), anyOf(), severity());
+      const body = buildRuleBody(name(), chains(), allOf(), anyOf(), severity());
 
       if (modalMode() === "create") {
         const response = await fetch(
@@ -346,6 +358,7 @@ export default function ApplicationRulesPage() {
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
+              name: body.name,
               chains: body.chains,
               allOf: body.allOf,
               anyOf: body.anyOf,
@@ -368,6 +381,7 @@ export default function ApplicationRulesPage() {
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
+              name: body.name,
               chains: body.chains,
               allOf: body.allOf,
               anyOf: body.anyOf,
@@ -484,16 +498,21 @@ export default function ApplicationRulesPage() {
                     <div class="flex flex-col gap-3 border border-b-border bg-b-paper/40 p-4 shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors hover:border-b-border-hover sm:flex-row sm:items-center sm:justify-between">
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-col gap-2">
-                          <span
-                            class={`inline-flex w-fit items-center gap-1.5 border px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider ${
-                              rule.severity === "Red"
-                                ? "border-red-500/30 bg-red-500/10 text-red-400"
-                                : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                            }`}
-                          >
-                            <WarningIcon class="size-3" />
-                            {rule.severity}
-                          </span>
+                          <div class="flex min-w-0 items-center gap-3">
+                            <span
+                              class={`inline-flex w-fit shrink-0 items-center gap-1.5 border px-2 py-1 text-[0.65rem] font-bold uppercase tracking-wider ${
+                                rule.severity === "Red"
+                                  ? "border-red-500/30 bg-red-500/10 text-red-400"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                              }`}
+                            >
+                              <WarningIcon class="size-3" />
+                              {rule.severity}
+                            </span>
+                            <span class="min-w-0 truncate font-['Anton',sans-serif] text-lg tracking-wide text-b-ink">
+                              {rule.name}
+                            </span>
+                          </div>
                           <div class="flex flex-wrap items-center gap-2">
                             <span class="text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/50">
                               Chains:
@@ -626,6 +645,31 @@ export default function ApplicationRulesPage() {
 
             <div class="flex flex-col gap-6">
               <div class="flex flex-col gap-4">
+                <div class="flex flex-col gap-2">
+                  <label
+                    for="rule-name"
+                    class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
+                  >
+                    Name
+                  </label>
+                  <input
+                    id="rule-name"
+                    type="text"
+                    required
+                    pattern={nameValidationPattern}
+                    value={name()}
+                    onInput={(e) => {
+                      setName(e.currentTarget.value);
+                      setModalError(null);
+                    }}
+                    disabled={modalLoading()}
+                    class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-50"
+                    placeholder="Archive required"
+                    title={nameValidationHint}
+                    autocomplete="off"
+                  />
+                </div>
+
                 <div>
                   <p class="mb-3 text-xs font-bold uppercase tracking-widest text-b-ink/70">
                     Severity
@@ -922,7 +966,8 @@ export default function ApplicationRulesPage() {
               Delete rule
             </h3>
             <p class="mb-8 text-sm font-semibold text-b-ink/70">
-              Permanently delete this rule for{" "}
+              Permanently delete rule{" "}
+              <span class="font-bold text-b-ink">{ruleToDelete()!.name}</span> for{" "}
               <span class="font-bold text-b-ink">
                 {environments().find((env) => env.id === ruleToDelete()!.environmentId)
                   ?.name ?? "Unknown environment"}

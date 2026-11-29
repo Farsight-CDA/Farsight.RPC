@@ -14,6 +14,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
     public sealed record Request(
         [property: RouteParam] Guid ApplicationId,
         [property: RouteParam] Guid EnvironmentId,
+        string Name,
         string[] Chains,
         RpcCapability[] AllOf,
         RpcCapability[] AnyOf,
@@ -24,6 +25,8 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
     {
         public Validator()
         {
+            RuleFor(x => x.Name).ApplyNameValidation();
+
             RuleFor(x => x.Chains)
                 .NotNull()
                 .WithMessage("Chains is required.")
@@ -89,6 +92,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             Id = Guid.NewGuid(),
             ApplicationId = req.ApplicationId,
             EnvironmentId = req.EnvironmentId,
+            Name = req.Name,
             Chains = [.. req.Chains.Order(StringComparer.Ordinal)],
             AllOf = [.. req.AllOf.Order()],
             AnyOf = [.. req.AnyOf.Order()],

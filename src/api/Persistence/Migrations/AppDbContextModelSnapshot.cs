@@ -191,6 +191,10 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.Property<Guid>("EnvironmentId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("Severity")
                         .HasColumnType("integer");
 

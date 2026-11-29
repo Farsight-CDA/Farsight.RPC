@@ -14,6 +14,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         [property: RouteParam] Guid ApplicationId,
         [property: RouteParam] Guid EnvironmentId,
         [property: RouteParam] Guid RuleId,
+        string? Name,
         string[]? Chains,
         RpcCapability[]? AllOf,
         RpcCapability[]? AnyOf,
@@ -24,6 +25,11 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     {
         public Validator()
         {
+            When(
+                x => x.Name is not null,
+                () => RuleFor(x => x.Name!).ApplyNameValidation()
+            );
+
             When(
                 x => x.Chains is not null,
                 () =>
@@ -99,6 +105,11 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         if(allOf.Intersect(anyOf).Any())
         {
             ThrowError("A capability cannot appear in both AllOf and AnyOf.");
+        }
+
+        if(req.Name is not null)
+        {
+            rule.Name = req.Name;
         }
 
         if(req.Chains is not null)

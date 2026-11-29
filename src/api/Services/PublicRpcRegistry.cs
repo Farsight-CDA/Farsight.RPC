@@ -3,9 +3,11 @@ using EtherSharp.RPC.Modules.Eth;
 using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Common;
+using Farsight.Rpc.Api.Common;
 using Farsight.Rpc.Api.Configuration;
 using Farsight.Rpc.Api.Services.Chainlist;
 using System.Collections.Immutable;
+using System.Diagnostics.Metrics;
 
 namespace Farsight.Rpc.Api.Services;
 
@@ -15,6 +17,8 @@ public partial class PublicRpcRegistry : Singleton
     private readonly ChainlistApiClient _chainlistSource;
     [Inject]
     private readonly PublicRpcsConfiguration _publicRpcConfiguration;
+    [Inject]
+    private readonly IMeterFactory _meterFactory;
 
     private ImmutableDictionary<string, ImmutableArray<Uri>> _publicRpcs = [];
     public DateTimeOffset? LastUpdatedAt { get; private set; }
@@ -22,19 +26,26 @@ public partial class PublicRpcRegistry : Singleton
     public ImmutableArray<Uri> GetWorkingRpcs(string chain)
         => _publicRpcs.TryGetValue(chain, out var endpoints) ? endpoints : [];
 
-#if DEBUG
     protected override Task InitializeAsync(CancellationToken cancellationToken)
     {
+        _ = _meterFactory.Create(Diagnostics.METER_NAME).CreateObservableGauge<int>(
+            "farsight.rpc.public.endpoints",
+            ObservePublicRpcCounts,
+            description: "Validated public RPC endpoints in the registry, by chain and transport."
+        );
+
+#if DEBUG
         _logger.LogInformation("Public RPC probing is disabled in Debug builds");
         return Task.CompletedTask;
+#else
+        return RefreshPublicRPCsAsync(cancellationToken);
+#endif
     }
 
+#if DEBUG
     protected override Task RunAsync(CancellationToken cancellationToken)
         => Task.CompletedTask;
 #else
-    protected override Task InitializeAsync(CancellationToken cancellationToken)
-        => RefreshPublicRPCsAsync(cancellationToken);
-
     protected override async Task RunAsync(CancellationToken cancellationToken)
     {
         using var timer = new PeriodicTimer(_publicRpcConfiguration.RefreshInterval);
@@ -52,6 +63,28 @@ public partial class PublicRpcRegistry : Singleton
         }
     }
 #endif
+
+    private IEnumerable<Measurement<int>> ObservePublicRpcCounts()
+    {
+        var publicRpcs = _publicRpcs;
+        foreach(var chain in ChainRegistry.Chains)
+        {
+            var endpoints = publicRpcs.TryGetValue(chain.Name, out var registeredEndpoints) ? registeredEndpoints : [];
+            int webSocketCount = endpoints.Count(static address => address.Scheme is "ws" or "wss");
+            var chainTag = new KeyValuePair<string, object?>("chain", chain.Name);
+
+            yield return new Measurement<int>(
+                endpoints.Length - webSocketCount,
+                chainTag,
+                new KeyValuePair<string, object?>("transport", "http")
+            );
+            yield return new Measurement<int>(
+                webSocketCount,
+                chainTag,
+                new KeyValuePair<string, object?>("transport", "wss")
+            );
+        }
+    }
 
     private async Task RefreshPublicRPCsAsync(CancellationToken cancellationToken)
     {

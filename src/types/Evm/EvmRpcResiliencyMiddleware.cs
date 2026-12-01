@@ -52,7 +52,11 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
         _overwhelmedCounter?.Add(0, _overwhelmedHardTags);
     }
 
-    public async Task<RpcResult<TResult>> HandleAsync<TResult>(Func<CancellationToken, Task<RpcResult<TResult>>> onNext, CancellationToken cancellationToken)
+    public async Task<RpcResult<TResult>> HandleAsync<TResult>(
+        RpcRequestContext context,
+        Func<CancellationToken, Task<RpcResult<TResult>>> onNext,
+        CancellationToken cancellationToken
+    )
     {
         int softOverwhelmedRetries = 0;
 

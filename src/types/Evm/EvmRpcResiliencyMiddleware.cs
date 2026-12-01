@@ -1,17 +1,8 @@
 using EtherSharp.Common;
-using EtherSharp.Common.Exceptions;
 using EtherSharp.RPC;
-using EtherSharp.Types;
-using Farsight.Rpc.Types;
-using Microsoft.Extensions.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
-using Polly;
-using Polly.Retry;
-using System.Buffers;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
-using System.Net.Sockets;
-using System.Net.WebSockets;
 
 namespace Farsight.Rpc.Types.Evm;
 
@@ -26,14 +17,12 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
     private readonly Counter<long>? _retryCounter;
     private readonly Counter<long>? _overwhelmedCounter;
     private readonly EvmRpcResiliencyOptions _options;
+    private readonly EvmRpcErrorClassifier _classifier;
+    private readonly string _timeoutReason;
 
     private readonly TagList _retryTags;
     private readonly TagList _overwhelmedSoftTags;
     private readonly TagList _overwhelmedHardTags;
-
-    private readonly SearchValues<string>? _transientRpcMessages;
-    private readonly SearchValues<string>? _softRpcMessages;
-    private readonly SearchValues<string>? _hardRpcMessages;
 
     public EvmRpcResiliencyMiddleware(
         string chainName,
@@ -45,6 +34,8 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
         ArgumentException.ThrowIfNullOrWhiteSpace(chainName);
 
         _options = options ?? new EvmRpcResiliencyOptions();
+        _classifier = new EvmRpcErrorClassifier(errorGroups);
+        _timeoutReason = $"Request aborted after {_options.RequestTimeout.TotalSeconds:0}s timeout";
         _logger = loggerFactory?.CreateLogger<EvmRpcResiliencyMiddleware>();
 
         var meter = meterFactory?.Create(METER_NAME);
@@ -58,71 +49,79 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
         _retryCounter?.Add(0, _retryTags);
         _overwhelmedCounter?.Add(0, _overwhelmedSoftTags);
         _overwhelmedCounter?.Add(0, _overwhelmedHardTags);
-
-        _transientRpcMessages = CreateSearchValues(errorGroups, RpcErrorAction.Transient);
-        _softRpcMessages = CreateSearchValues(errorGroups, RpcErrorAction.SoftOverwhelmed);
-        _hardRpcMessages = CreateSearchValues(errorGroups, RpcErrorAction.HardOverwhelmed);
     }
 
     public async Task<RpcResult<TResult>> HandleAsync<TResult>(Func<CancellationToken, Task<RpcResult<TResult>>> onNext, CancellationToken cancellationToken)
     {
         int softOverwhelmedRetries = 0;
-        string? lastOverwhelmedReason = null;
 
-        var pipeline = new ResiliencePipelineBuilder<RpcCallResult<TResult>>()
-            .AddRetry(new RetryStrategyOptions<RpcCallResult<TResult>>
-            {
-                MaxRetryAttempts = _options.MaxRetryAttempts,
-                Delay = _options.RetryDelay,
-                MaxDelay = _options.MaxRetryDelay,
-                BackoffType = DelayBackoffType.Exponential,
-                UseJitter = true,
-                ShouldHandle = args => new ValueTask<bool>(args.Outcome.Result switch
-                {
-                    RpcCallResult<TResult>.Transient => true,
-                    RpcCallResult<TResult>.SoftOverwhelm => softOverwhelmedRetries < _options.MaxSoftOverwhelmedRetries,
-                    RpcCallResult<TResult>.Success or RpcCallResult<TResult>.HardOverwhelm or null => false
-                }),
-                OnRetry = async args =>
-                {
-                    var (reason, retryDelay) = args.Outcome.Result switch
-                    {
-                        RpcCallResult<TResult>.Transient transient => (transient.Reason, args.RetryDelay),
-                        RpcCallResult<TResult>.SoftOverwhelm overwhelmed => (overwhelmed.Reason, args.RetryDelay * SOFT_OVERWHELMED_DELAY_MULTIPLIER),
-                        RpcCallResult<TResult>.Success or RpcCallResult<TResult>.HardOverwhelm or null => throw new UnreachableException()
-                    };
-
-                    _logger?.LogDebug("Retrying RPC request after {Duration}; Reason={Reason}", retryDelay, reason);
-                    _retryCounter?.Add(1, _retryTags);
-
-                    if(args.Outcome.Result is RpcCallResult<TResult>.SoftOverwhelm)
-                    {
-                        softOverwhelmedRetries++;
-                        lastOverwhelmedReason = reason;
-                        _overwhelmedCounter?.Add(1, _overwhelmedSoftTags);
-
-                        var extraDelay = retryDelay - args.RetryDelay;
-                        if(extraDelay > TimeSpan.Zero)
-                        {
-                            await Task.Delay(extraDelay, args.Context.CancellationToken);
-                        }
-                    }
-                }
-            })
-            .Build();
-
-        var outcome = await pipeline.ExecuteAsync(
-            token => new ValueTask<RpcCallResult<TResult>>(ExecuteAttemptAsync(onNext, token)),
-            cancellationToken
-        );
-
-        return outcome switch
+        for(int retryAttempt = 0; ; retryAttempt++)
         {
-            RpcCallResult<TResult>.Success success => success.Result,
-            RpcCallResult<TResult>.Transient transient => throw new RpcRetriesExhaustedException(transient.Reason),
-            RpcCallResult<TResult>.SoftOverwhelm softOverwhelm => throw CreateOverwhelmedException(lastOverwhelmedReason ?? softOverwhelm.Reason),
-            RpcCallResult<TResult>.HardOverwhelm hardOverwhelm => throw CreateOverwhelmedException(hardOverwhelm.Reason)
-        };
+            RpcFailure failure;
+
+            // Disposed before the backoff so the attempt timeout does not outlive the attempt.
+            using(var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                attemptCts.CancelAfter(_options.RequestTimeout);
+
+                try
+                {
+                    var result = await onNext(attemptCts.Token);
+                    if(_classifier.Classify(result) is not { } resultFailure)
+                    {
+                        return result;
+                    }
+
+                    failure = resultFailure;
+                }
+                catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested)
+                {
+                    failure = new RpcFailure(RpcErrorAction.SoftOverwhelmed, _timeoutReason);
+                }
+                catch(Exception ex) when(_classifier.Classify(ex) is { } exceptionFailure)
+                {
+                    failure = exceptionFailure;
+                }
+            }
+
+            bool shouldRetry = retryAttempt < _options.MaxRetryAttempts && failure.Action switch
+            {
+                RpcErrorAction.Transient => true,
+                RpcErrorAction.SoftOverwhelmed => softOverwhelmedRetries < _options.MaxSoftOverwhelmedRetries,
+                RpcErrorAction.HardOverwhelmed => false,
+                _ => throw new UnreachableException()
+            };
+
+            if(!shouldRetry)
+            {
+                throw failure.Action == RpcErrorAction.Transient
+                    ? new RpcRetriesExhaustedException(failure.Reason)
+                    : CreateOverwhelmedException(failure.Reason);
+            }
+
+            var retryDelay = GetRetryDelay(retryAttempt, failure.Action);
+            _logger?.LogDebug("Retrying RPC request after {Duration}; Reason={Reason}", retryDelay, failure.Reason);
+            _retryCounter?.Add(1, _retryTags);
+
+            if(failure.Action == RpcErrorAction.SoftOverwhelmed)
+            {
+                softOverwhelmedRetries++;
+                _overwhelmedCounter?.Add(1, _overwhelmedSoftTags);
+            }
+
+            await Task.Delay(retryDelay, cancellationToken);
+        }
+    }
+
+    private TimeSpan GetRetryDelay(int retryAttempt, RpcErrorAction action)
+    {
+        double exponentialTicks = Math.Min(_options.RetryDelay.Ticks * Math.Pow(2, retryAttempt), _options.MaxRetryDelay.Ticks);
+        // Uniform jitter in [0.5, 1.5) keeps the median at the exponential delay while spreading concurrent retries.
+        double jitteredTicks = Math.Min(exponentialTicks * (0.5 + Random.Shared.NextDouble()), _options.MaxRetryDelay.Ticks);
+
+        return TimeSpan.FromTicks((long) (action == RpcErrorAction.SoftOverwhelmed
+            ? jitteredTicks * SOFT_OVERWHELMED_DELAY_MULTIPLIER
+            : jitteredTicks));
     }
 
     private RpcOverwhelmedException CreateOverwhelmedException(string reason)
@@ -130,98 +129,5 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
         _logger?.LogDebug("RPC endpoint is overwhelmed; Reason={Reason}", reason);
         _overwhelmedCounter?.Add(1, _overwhelmedHardTags);
         return new RpcOverwhelmedException(reason);
-    }
-
-    private async Task<RpcCallResult<TResult>> ExecuteAttemptAsync<TResult>(Func<CancellationToken, Task<RpcResult<TResult>>> onNext, CancellationToken cancellationToken)
-    {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(_options.RequestTimeout);
-
-        try
-        {
-            var result = await onNext(cts.Token);
-            return ClassifyResult(result);
-        }
-        catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested)
-        {
-            string reason = $"Request aborted after {_options.RequestTimeout.TotalSeconds:0}s timeout";
-            _logger?.LogWarning("{Reason}", reason);
-            return new RpcCallResult<TResult>.SoftOverwhelm(reason);
-        }
-        catch(Exception ex) when(ClassifyException<TResult>(ex) is { } classified)
-        {
-            return classified;
-        }
-    }
-
-    private RpcCallResult<TResult> ClassifyResult<TResult>(RpcResult<TResult> result)
-    {
-        if(result is not RpcResult<TResult>.Error errorResult)
-        {
-            return new RpcCallResult<TResult>.Success(result);
-        }
-        if(errorResult.Message == "VM execution error." && errorResult.Data is not null && errorResult.Data.StartsWith("err: revert (", StringComparison.Ordinal))
-        {
-            throw new CallRevertedException.CallRevertedWithNoDataException(Address.Zero);
-        }
-        if(ContainsAny(errorResult.Message, _hardRpcMessages))
-        {
-            return new RpcCallResult<TResult>.HardOverwhelm(errorResult.Message);
-        }
-        if(ContainsAny(errorResult.Message, _softRpcMessages))
-        {
-            return new RpcCallResult<TResult>.SoftOverwhelm(errorResult.Message);
-        }
-        if(ContainsAny(errorResult.Message, _transientRpcMessages))
-        {
-            return new RpcCallResult<TResult>.Transient(errorResult.Message);
-        }
-        //
-        return new RpcCallResult<TResult>.Success(result);
-    }
-
-    private RpcCallResult<TResult>? ClassifyException<TResult>(Exception ex)
-    {
-        if(ContainsAny(ex.Message, _hardRpcMessages))
-        {
-            return new RpcCallResult<TResult>.HardOverwhelm(ex.Message);
-        }
-        if(ContainsAny(ex.Message, _softRpcMessages))
-        {
-            return new RpcCallResult<TResult>.SoftOverwhelm(ex.Message);
-        }
-        if(ContainsAny(ex.Message, _transientRpcMessages))
-        {
-            return new RpcCallResult<TResult>.Transient(ex.Message);
-        }
-        if(ex is HttpRequestException or IOException or SocketException or WebSocketException or TimeoutException)
-        {
-            return new RpcCallResult<TResult>.Transient(ex.Message);
-        }
-        //
-        return ex.InnerException is null ? null : ClassifyException<TResult>(ex.InnerException);
-    }
-
-    private static SearchValues<string>? CreateSearchValues(IEnumerable<RpcErrorGroupDto> errorGroups, RpcErrorAction action)
-    {
-        string[] errors = [.. errorGroups
-            .Where(group => group.Action == action)
-            .SelectMany(group => group.Errors)
-            .Where(error => !String.IsNullOrWhiteSpace(error))];
-
-        return errors.Length == 0
-            ? null
-            : SearchValues.Create(errors, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool ContainsAny(string value, SearchValues<string>? searchValues)
-        => searchValues is not null && value.AsSpan().ContainsAny(searchValues);
-
-    private closed record RpcCallResult<TResult>
-    {
-        public sealed record Success(RpcResult<TResult> Result) : RpcCallResult<TResult>;
-        public sealed record Transient(string Reason) : RpcCallResult<TResult>;
-        public sealed record SoftOverwhelm(string Reason) : RpcCallResult<TResult>;
-        public sealed record HardOverwhelm(string Reason) : RpcCallResult<TResult>;
     }
 }

@@ -11,20 +11,15 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
 {
     private const string METER_NAME = Diagnostics.METER_NAME;
     private const string RETRY_COUNTER_NAME = "ethersharp.rpc.retries";
-    private const string OVERWHELMED_COUNTER_NAME = "ethersharp.rpc.overwhelmed";
+    private const string FAILURE_COUNTER_NAME = "ethersharp.rpc.failures";
     private const double SOFT_OVERWHELMED_DELAY_MULTIPLIER = 4;
 
     private readonly string _chainName;
     private readonly ILogger? _logger;
     private readonly Counter<long>? _retryCounter;
-    private readonly Counter<long>? _overwhelmedCounter;
+    private readonly Counter<long>? _failureCounter;
     private readonly EvmRpcResiliencyOptions _options;
     private readonly EvmRpcErrorClassifier _classifier;
-
-    private readonly TagList _retryTags;
-    private readonly TagList _overwhelmedSoftTags;
-    private readonly TagList _overwhelmedHardTags;
-    private readonly TagList _overwhelmedTimeoutTags;
 
     public EvmRpcResiliencyMiddleware(
         string chainName,
@@ -42,17 +37,7 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
 
         var meter = meterFactory?.Create(METER_NAME);
         _retryCounter = meter?.CreateCounter<long>(RETRY_COUNTER_NAME);
-        _overwhelmedCounter = meter?.CreateCounter<long>(OVERWHELMED_COUNTER_NAME);
-
-        _retryTags = new() { { "chain", chainName } };
-        _overwhelmedSoftTags = new() { { "chain", chainName }, { "kind", "soft" } };
-        _overwhelmedHardTags = new() { { "chain", chainName }, { "kind", "hard" } };
-        _overwhelmedTimeoutTags = new() { { "chain", chainName }, { "kind", "timeout" } };
-
-        _retryCounter?.Add(0, _retryTags);
-        _overwhelmedCounter?.Add(0, _overwhelmedSoftTags);
-        _overwhelmedCounter?.Add(0, _overwhelmedHardTags);
-        _overwhelmedCounter?.Add(0, _overwhelmedTimeoutTags);
+        _failureCounter = meter?.CreateCounter<long>(FAILURE_COUNTER_NAME);
     }
 
     public async Task<RpcResult<TResult>> HandleAsync<TResult>(
@@ -110,12 +95,11 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
 
             var retryDelay = GetRetryDelay(retryAttempt, failure.Kind);
             _logger?.Resiliency.RetryingRequest(context.Method, _chainName, retryDelay.TotalSeconds, retryAttempt + 1, failure.Kind, failure.Reason);
-            _retryCounter?.Add(1, _retryTags);
+            _retryCounter?.Add(1, CreateTags(context.Method, failure.Kind));
 
             if(failure.Kind == RpcFailureKind.SoftOverwhelmed)
             {
                 softOverwhelmedRetries++;
-                _overwhelmedCounter?.Add(1, _overwhelmedSoftTags);
             }
             else if(failure.Kind == RpcFailureKind.Timeout)
             {
@@ -140,20 +124,33 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
     private RpcRequestFailedException CreateFailureException(string method, RpcFailure failure, int attempts, TimeSpan elapsed)
     {
         _logger?.Resiliency.GivingUp(method, _chainName, attempts, elapsed.TotalSeconds, failure.Kind, failure.Reason);
+        _failureCounter?.Add(1, CreateTags(method, failure.Kind));
 
-        switch(failure.Kind)
+        return failure.Kind switch
         {
-            case RpcFailureKind.Transient:
-                return new RpcRetriesExhaustedException(_chainName, method, attempts, elapsed, failure.Reason);
-            case RpcFailureKind.Timeout:
-                _overwhelmedCounter?.Add(1, _overwhelmedTimeoutTags);
-                return new RpcOverwhelmedException.Timeout(_chainName, method, attempts, elapsed, failure.Reason);
-            case RpcFailureKind.SoftOverwhelmed:
-            case RpcFailureKind.HardOverwhelmed:
-                _overwhelmedCounter?.Add(1, _overwhelmedHardTags);
-                return new RpcOverwhelmedException.Rejected(_chainName, method, attempts, elapsed, failure.Reason);
-            default:
-                throw new UnreachableException();
-        }
+            RpcFailureKind.Transient => new RpcRetriesExhaustedException(_chainName, method, attempts, elapsed, failure.Reason),
+            RpcFailureKind.Timeout => new RpcOverwhelmedException.Timeout(_chainName, method, attempts, elapsed, failure.Reason),
+            RpcFailureKind.SoftOverwhelmed or RpcFailureKind.HardOverwhelmed
+                => new RpcOverwhelmedException.Rejected(_chainName, method, attempts, elapsed, failure.Reason),
+            _ => throw new UnreachableException()
+        };
     }
+
+    private TagList CreateTags(string method, RpcFailureKind kind)
+        => new()
+        {
+            { "chain", _chainName },
+            { "method", method },
+            { "kind", GetKindTag(kind) }
+        };
+
+    private static string GetKindTag(RpcFailureKind kind)
+        => kind switch
+        {
+            RpcFailureKind.Transient => "transient",
+            RpcFailureKind.SoftOverwhelmed => "soft_overwhelmed",
+            RpcFailureKind.HardOverwhelmed => "hard_overwhelmed",
+            RpcFailureKind.Timeout => "timeout",
+            _ => throw new UnreachableException()
+        };
 }

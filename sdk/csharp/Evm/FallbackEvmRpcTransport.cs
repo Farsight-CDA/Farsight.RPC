@@ -22,27 +22,32 @@ internal sealed class FallbackEvmRpcTransport(
     private readonly TimeSpan _requestTimeout = requestTimeout;
     private readonly TimeSpan _cooldown = cooldown;
 
-    public bool SupportsSubscriptions => false;
+    // Subscriptions live on one connection, so they all stay on the first endpoint that supports them.
+    // Moving subscriptions between endpoints is deferred, see doc/evm-subscription-failover.md.
+    private readonly FallbackRpcEndpoint? _subscriptionEndpoint = endpoints.FirstOrDefault(static endpoint => endpoint.Transport.SupportsSubscriptions);
+
+    public bool SupportsSubscriptions => _subscriptionEndpoint is not null;
 
     public event Action? OnConnectionEstablished
     {
-        add { }
-        remove { }
+        add => _subscriptionEndpoint?.Transport.OnConnectionEstablished += value;
+        remove => _subscriptionEndpoint?.Transport.OnConnectionEstablished -= value;
     }
 
     public event Action<Exception>? OnConnectionLost
     {
-        add { }
-        remove { }
+        add => _subscriptionEndpoint?.Transport.OnConnectionLost += value;
+        remove => _subscriptionEndpoint?.Transport.OnConnectionLost -= value;
     }
 
     public event Action<string, ReadOnlySpan<byte>>? OnSubscriptionMessage
     {
-        add { }
-        remove { }
+        add => _subscriptionEndpoint?.Transport.OnSubscriptionMessage += value;
+        remove => _subscriptionEndpoint?.Transport.OnSubscriptionMessage -= value;
     }
 
     // Returns once any endpoint is ready, so an unreachable WebSocket endpoint does not block startup.
+    // Subscribing fails until the subscription endpoint is connected, just as it does while that endpoint reconnects.
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
         var initializations = _endpoints.Select(static endpoint => endpoint.InitializeAsync()).ToArray();
@@ -156,8 +161,12 @@ internal sealed class FallbackEvmRpcTransport(
         CancellationToken cancellationToken
     )
     {
-        // With every endpoint unavailable the first one is tried anyway, instead of failing without a request
-        var endpoint = _endpoints.FirstOrDefault(static candidate => candidate.IsAvailable) ?? _endpoints[0];
+        var endpoint = context.Method switch
+        {
+            "eth_subscribe" or "eth_unsubscribe" when _subscriptionEndpoint is not null => _subscriptionEndpoint,
+            // With every endpoint unavailable the first one is tried anyway, instead of failing without a request
+            _ => _endpoints.FirstOrDefault(static candidate => candidate.IsAvailable) ?? _endpoints[0],
+        };
         return endpoint.RateLimiter.HandleAsync(context, ct => SendToEndpointAsync(endpoint, context, args, send, ct), cancellationToken);
     }
 

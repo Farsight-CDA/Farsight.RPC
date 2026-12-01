@@ -11,4 +11,7 @@ internal sealed partial class ResiliencyLogger(ILogger logger)
 
     [LoggerMessage(LogLevel.Debug, "RPC endpoint is overwhelmed; Reason={Reason}")]
     public partial void EndpointOverwhelmed(string reason);
+
+    [LoggerMessage(LogLevel.Debug, "RPC request timed out; Reason={Reason}")]
+    public partial void RequestTimedOut(string reason);
 }

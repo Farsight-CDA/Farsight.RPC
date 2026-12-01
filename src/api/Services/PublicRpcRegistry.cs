@@ -133,6 +133,7 @@ public partial class PublicRpcRegistry : Singleton
             new EvmRpcResiliencyOptions(
                 maxRetryAttempts: 3,
                 maxSoftOverwhelmedRetries: 0,
+                maxTimeoutRetries: 0,
                 retryDelay: TimeSpan.FromSeconds(1),
                 maxRetryDelay: TimeSpan.FromSeconds(3)
             )

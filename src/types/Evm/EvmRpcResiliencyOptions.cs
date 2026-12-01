@@ -6,6 +6,7 @@ public sealed class EvmRpcResiliencyOptions
 
     public int MaxRetryAttempts { get; }
     public int MaxSoftOverwhelmedRetries { get; }
+    public int MaxTimeoutRetries { get; }
     public TimeSpan RetryDelay { get; }
     public TimeSpan MaxRetryDelay { get; }
     public TimeSpan RequestTimeout { get; }
@@ -13,6 +14,7 @@ public sealed class EvmRpcResiliencyOptions
     public EvmRpcResiliencyOptions(
         int maxRetryAttempts = 20,
         int maxSoftOverwhelmedRetries = 4,
+        int maxTimeoutRetries = 1,
         TimeSpan? retryDelay = null,
         TimeSpan? maxRetryDelay = null,
         TimeSpan? requestTimeout = null)
@@ -23,12 +25,14 @@ public sealed class EvmRpcResiliencyOptions
 
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetryAttempts);
         ArgumentOutOfRangeException.ThrowIfNegative(maxSoftOverwhelmedRetries);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxTimeoutRetries);
         ArgumentOutOfRangeException.ThrowIfLessThan(retryDelay.Value, TimeSpan.Zero, nameof(retryDelay));
         ArgumentOutOfRangeException.ThrowIfLessThan(maxRetryDelay.Value, TimeSpan.Zero, nameof(maxRetryDelay));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(requestTimeout.Value, TimeSpan.Zero, nameof(requestTimeout));
 
         MaxRetryAttempts = maxRetryAttempts;
         MaxSoftOverwhelmedRetries = maxSoftOverwhelmedRetries;
+        MaxTimeoutRetries = maxTimeoutRetries;
         RetryDelay = retryDelay.Value;
         MaxRetryDelay = maxRetryDelay.Value;
         RequestTimeout = requestTimeout.Value;

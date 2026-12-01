@@ -1,6 +1,6 @@
 namespace Farsight.Rpc.Types.Evm;
 
 public readonly record struct RpcFailure(
-    RpcErrorAction Action,
+    RpcFailureKind Kind,
     string Reason
 );

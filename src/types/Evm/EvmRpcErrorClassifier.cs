@@ -55,9 +55,14 @@ public sealed class EvmRpcErrorClassifier
                 return failure;
             }
 
-            if(current is HttpRequestException or IOException or SocketException or WebSocketException or TimeoutException)
+            if(current is TimeoutException)
             {
-                return new RpcFailure(RpcErrorAction.Transient, current.Message);
+                return new RpcFailure(RpcFailureKind.Timeout, current.Message);
+            }
+
+            if(current is HttpRequestException or IOException or SocketException or WebSocketException)
+            {
+                return new RpcFailure(RpcFailureKind.Transient, current.Message);
             }
         }
 
@@ -65,8 +70,8 @@ public sealed class EvmRpcErrorClassifier
     }
 
     private RpcFailure? Classify(string message)
-        => message.AsSpan().ContainsAny(_hardOverwhelmedMessages) ? new RpcFailure(RpcErrorAction.HardOverwhelmed, message)
-            : message.AsSpan().ContainsAny(_softOverwhelmedMessages) ? new RpcFailure(RpcErrorAction.SoftOverwhelmed, message)
-            : message.AsSpan().ContainsAny(_transientMessages) ? new RpcFailure(RpcErrorAction.Transient, message)
+        => message.AsSpan().ContainsAny(_hardOverwhelmedMessages) ? new RpcFailure(RpcFailureKind.HardOverwhelmed, message)
+            : message.AsSpan().ContainsAny(_softOverwhelmedMessages) ? new RpcFailure(RpcFailureKind.SoftOverwhelmed, message)
+            : message.AsSpan().ContainsAny(_transientMessages) ? new RpcFailure(RpcFailureKind.Transient, message)
             : null;
 }

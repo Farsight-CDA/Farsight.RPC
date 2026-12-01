@@ -1,3 +1,4 @@
+using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Rpc.Types;
 using System.Collections.Immutable;
@@ -132,6 +133,9 @@ public sealed class FarsightRpcClient : IFarsightRpcClient
                 throw new InvalidOperationException();
         }
     }
+
+    public IRPCTransport CreateEvmTransport(string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider)
+        => throw new NotImplementedException();
 
     private HttpClient CreateClient()
         => _httpClientFactory?.CreateClient(DependencyInjection.HTTP_CLIENT_NAME) ?? _httpClient!;

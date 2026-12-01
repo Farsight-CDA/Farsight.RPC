@@ -33,12 +33,10 @@ public sealed class EvmRpcErrorClassifier
     }
 
     /// <summary>
-    /// Classifies an RPC result. Returns <see langword="null"/> for results that should be passed to the caller.
+    /// Classifies an RPC error response. Returns <see langword="null"/> for errors that should be passed to the caller.
     /// </summary>
-    public RpcFailure? Classify<TResult>(RpcResult<TResult> result)
-        => result is RpcResult<TResult>.Error error
-            ? Classify(error.Message)
-            : null;
+    public RpcFailure? Classify<TResult>(RpcResult<TResult>.Error error)
+        => Classify(error.Message);
 
     /// <summary>
     /// Classifies an exception thrown while sending an RPC request, including its inner exceptions.

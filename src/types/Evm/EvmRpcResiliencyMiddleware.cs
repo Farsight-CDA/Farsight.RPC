@@ -62,7 +62,8 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
                 try
                 {
                     var result = await onNext(attemptCts.Token);
-                    if(_classifier.Classify(result) is not { } resultFailure)
+                    if(result is not RpcResult<TResult>.Error error
+                        || _classifier.Classify(error) is not { } resultFailure)
                     {
                         return result;
                     }

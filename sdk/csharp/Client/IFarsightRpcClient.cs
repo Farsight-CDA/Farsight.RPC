@@ -1,3 +1,4 @@
+using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Rpc.Types;
 using System.Collections.Immutable;
@@ -147,4 +148,14 @@ public partial interface IFarsightRpcClient
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>The signature or the reason the request was rejected.</returns>
     public Task<SignResult> SignAsync(string apiKey, byte[] data, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates an EtherSharp transport for the RPC endpoints of a chain that carry the provided tag.
+    /// </summary>
+    /// <param name="apiKey">The API key used to authorize the request.</param>
+    /// <param name="chain">The chain whose RPC endpoints the transport uses.</param>
+    /// <param name="tag">The tag that selects the RPC endpoints.</param>
+    /// <param name="serviceProvider">The service provider of the EtherSharp client the transport is registered with.</param>
+    /// <returns>A transport that falls back to the next RPC endpoint when one fails.</returns>
+    public IRPCTransport CreateEvmTransport(string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider);
 }

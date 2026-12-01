@@ -1,4 +1,5 @@
 using Farsight.Rpc.Api.Auth;
+using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities;
 using FastEndpoints;
@@ -80,19 +81,13 @@ public sealed class POST(
         }
         catch(Fido2VerificationException ex)
         {
-            logger.LogWarning(ex,
-                "Security key registration verification failed for user {Username} and challenge {ChallengeId}",
-                username,
-                req.ChallengeId);
+            logger.Auth.SecurityKeyRegistrationVerificationFailed(ex, username, req.ChallengeId);
             ThrowError("The security key response is invalid.", StatusCodes.Status400BadRequest);
             return;
         }
         catch(ArgumentException ex)
         {
-            logger.LogWarning(ex,
-                "Security key registration response was invalid for user {Username} and challenge {ChallengeId}",
-                username,
-                req.ChallengeId);
+            logger.Auth.SecurityKeyRegistrationResponseInvalid(ex, username, req.ChallengeId);
             ThrowError("The security key response is invalid.", StatusCodes.Status400BadRequest);
             return;
         }

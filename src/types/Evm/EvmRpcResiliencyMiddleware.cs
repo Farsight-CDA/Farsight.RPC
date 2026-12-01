@@ -1,5 +1,6 @@
 using EtherSharp.Common;
 using EtherSharp.RPC;
+using Farsight.Rpc.Types.Common.Extensions;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -100,7 +101,7 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
             }
 
             var retryDelay = GetRetryDelay(retryAttempt, failure.Action);
-            _logger?.LogDebug("Retrying RPC request after {Duration}; Reason={Reason}", retryDelay, failure.Reason);
+            _logger?.Resiliency.RetryingRequest(retryDelay, failure.Reason);
             _retryCounter?.Add(1, _retryTags);
 
             if(failure.Action == RpcErrorAction.SoftOverwhelmed)
@@ -126,7 +127,7 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
 
     private RpcOverwhelmedException CreateOverwhelmedException(string reason)
     {
-        _logger?.LogDebug("RPC endpoint is overwhelmed; Reason={Reason}", reason);
+        _logger?.Resiliency.EndpointOverwhelmed(reason);
         _overwhelmedCounter?.Add(1, _overwhelmedHardTags);
         return new RpcOverwhelmedException(reason);
     }

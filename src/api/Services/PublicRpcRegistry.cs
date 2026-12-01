@@ -3,6 +3,7 @@ using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Common;
 using Farsight.Rpc.Api.Common;
+using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Configuration;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Services.CapabilityChecks;
@@ -57,7 +58,7 @@ public partial class PublicRpcRegistry : Singleton
 
         if(!_publicRpcConfiguration.Enabled)
         {
-            _logger.LogInformation("Public RPC probing is disabled by configuration");
+            _logger.PublicRpcs.ProbingDisabled();
             State = PublicRpcRegistryState.Disabled.Instance;
         }
 
@@ -81,7 +82,7 @@ public partial class PublicRpcRegistry : Singleton
             }
             catch(Exception ex) when(!cancellationToken.IsCancellationRequested)
             {
-                _logger.LogError(ex, "Exception while refreshing public RPCs");
+                _logger.PublicRpcs.RefreshFailed(ex);
             }
         }
         while(await timer.WaitForNextTickAsync(cancellationToken));
@@ -115,7 +116,7 @@ public partial class PublicRpcRegistry : Singleton
 
     private async Task RefreshPublicRPCsAsync(CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Refreshing public rpcs...");
+        _logger.PublicRpcs.Refreshing();
 
         var candidates = await _chainlistSource.FetchPublicRPCsAsync(cancellationToken);
 
@@ -146,7 +147,7 @@ public partial class PublicRpcRegistry : Singleton
         var resolved = await ResolveCandidatesAsync(candidates, parallelOptions);
         var providerGroups = GroupByProvider(resolved).ToArray();
 
-        _logger.LogInformation("Probing {rpcCount} public RPCs from {providerCount} providers", resolved.Length, providerGroups.Length);
+        _logger.PublicRpcs.Probing(resolved.Length, providerGroups.Length);
 
         var results = new ConcurrentBag<ChainlistPublicRpc>();
 
@@ -174,8 +175,7 @@ public partial class PublicRpcRegistry : Singleton
             DateTimeOffset.UtcNow
         );
 
-        _logger.LogInformation("Public RPC refresh completed, stored {validCount} / {totalCount} public endpoints",
-            results.Count, candidates.Length);
+        _logger.PublicRpcs.RefreshCompleted(results.Count, candidates.Length);
     }
 
     private async Task<ResolvedPublicRpc[]> ResolveCandidatesAsync(ChainlistPublicRpc[] candidates, ParallelOptions parallelOptions)
@@ -194,11 +194,11 @@ public partial class PublicRpcRegistry : Singleton
             }
             catch(Exception ex) when(ex is SocketException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {
-                _logger.LogDebug("Skipping public RPC host {host}: DNS resolution failed: {type}:{error}", host, ex.GetType().Name, ex.Message);
+                _logger.PublicRpcs.HostResolutionFailed(host, ex.GetType().Name, ex.Message);
             }
         });
 
-        _logger.LogInformation("Resolved {resolvedCount} / {hostCount} public RPC hosts", addressesByHost.Count, hosts.Length);
+        _logger.PublicRpcs.HostsResolved(addressesByHost.Count, hosts.Length);
 
         return [.. candidates
             .Where(candidate => addressesByHost.ContainsKey(candidate.Address.DnsSafeHost))
@@ -286,8 +286,7 @@ public partial class PublicRpcRegistry : Singleton
 
             if(client.ChainId != chainId)
             {
-                _logger.LogDebug("Chain({chainId}): Dropping RPC {rpc} after {durationMs}ms: ChainId mismatch",
-                    chainId, address, stopwatch.ElapsedMilliseconds);
+                _logger.PublicRpcs.RpcChainIdMismatch(chainId, address, stopwatch.ElapsedMilliseconds);
                 return false;
             }
 
@@ -300,31 +299,22 @@ public partial class PublicRpcRegistry : Singleton
 
             if(results[RpcCapability.SendRawTransaction] is CapabilityProbeResult.Unsupported unsupported)
             {
-                _logger.LogDebug(
-                    "Chain({chainId}): Dropping RPC {rpc} after {durationMs}ms: {error}",
-                    chainId,
-                    address,
-                    stopwatch.ElapsedMilliseconds,
-                    unsupported.Error
-                );
+                _logger.PublicRpcs.RpcCapabilityUnsupported(chainId, address, stopwatch.ElapsedMilliseconds, unsupported.Error);
                 return false;
             }
 
-            _logger.LogDebug("Chain({chainId}): Accepted RPC {rpc} after {durationMs}ms",
-                chainId, address, stopwatch.ElapsedMilliseconds);
+            _logger.PublicRpcs.RpcAccepted(chainId, address, stopwatch.ElapsedMilliseconds);
             return true;
         }
         catch(Exception ex)
         {
             if(ex.Message.Contains("<html"))
             {
-                _logger.LogDebug("Chain({chainId}): Dropping RPC {rpc} after {durationMs}ms: {type}: Truncated HTML Return",
-                    chainId, address, stopwatch.ElapsedMilliseconds, ex.GetType().Name);
+                _logger.PublicRpcs.RpcReturnedHtml(chainId, address, stopwatch.ElapsedMilliseconds, ex.GetType().Name);
                 return false;
             }
 
-            _logger.LogDebug("Chain({chainId}): Dropping RPC {rpc} after {durationMs}ms: {type}:{error}",
-                chainId, address, stopwatch.ElapsedMilliseconds, ex.GetType().Name, ex.Message);
+            _logger.PublicRpcs.RpcValidationFailed(chainId, address, stopwatch.ElapsedMilliseconds, ex.GetType().Name, ex.Message);
             return false;
         }
     }

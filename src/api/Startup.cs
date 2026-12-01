@@ -1,5 +1,6 @@
 using Farsight.Chains;
 using Farsight.Common.Startup;
+using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -92,10 +93,7 @@ public partial class Startup : FarsightStartup
         int updatedConfigurations = await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        _logger.LogInformation(
-            "Deprecated chain cleanup deleted {DeletedRpcCount} RPC endpoints and updated {ConfigurationCount} environment entries",
-            deletedRpcs,
-            updatedConfigurations);
+        _logger.Application.DeprecatedChainsCleanedUp(deletedRpcs, updatedConfigurations);
     }
 
     private sealed record LegacyWallet(Guid Id, string Mnemonic);

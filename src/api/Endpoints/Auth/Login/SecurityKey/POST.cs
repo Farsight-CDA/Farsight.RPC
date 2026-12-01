@@ -1,4 +1,5 @@
 using Farsight.Rpc.Api.Auth;
+using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Configuration;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities;
@@ -88,19 +89,13 @@ public sealed class POST(
         }
         catch(Fido2VerificationException ex)
         {
-            logger.LogWarning(ex,
-                "Security key login verification failed for user {Username} and challenge {ChallengeId}",
-                challenge.Username,
-                req.ChallengeId);
+            logger.Auth.SecurityKeyLoginVerificationFailed(ex, challenge.Username, req.ChallengeId);
             await Send.UnauthorizedAsync(ct);
             return;
         }
         catch(ArgumentException ex)
         {
-            logger.LogWarning(ex,
-                "Security key login response was invalid for user {Username} and challenge {ChallengeId}",
-                challenge.Username,
-                req.ChallengeId);
+            logger.Auth.SecurityKeyLoginResponseInvalid(ex, challenge.Username, req.ChallengeId);
             await Send.UnauthorizedAsync(ct);
             return;
         }

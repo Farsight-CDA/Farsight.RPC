@@ -14,12 +14,12 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
     private const string OVERWHELMED_COUNTER_NAME = "ethersharp.rpc.overwhelmed";
     private const double SOFT_OVERWHELMED_DELAY_MULTIPLIER = 4;
 
+    private readonly string _chainName;
     private readonly ILogger? _logger;
     private readonly Counter<long>? _retryCounter;
     private readonly Counter<long>? _overwhelmedCounter;
     private readonly EvmRpcResiliencyOptions _options;
     private readonly EvmRpcErrorClassifier _classifier;
-    private readonly string _timeoutReason;
 
     private readonly TagList _retryTags;
     private readonly TagList _overwhelmedSoftTags;
@@ -35,9 +35,9 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(chainName);
 
+        _chainName = chainName;
         _options = options ?? new EvmRpcResiliencyOptions();
         _classifier = new EvmRpcErrorClassifier(errorGroups);
-        _timeoutReason = $"No response within {_options.RequestTimeout.TotalSeconds:0.###}s";
         _logger = loggerFactory?.CreateLogger<EvmRpcResiliencyMiddleware>();
 
         var meter = meterFactory?.Create(METER_NAME);
@@ -61,6 +61,7 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
         CancellationToken cancellationToken
     )
     {
+        long startTimestamp = Stopwatch.GetTimestamp();
         int softOverwhelmedRetries = 0;
         int timeoutRetries = 0;
 
@@ -85,7 +86,7 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
                 }
                 catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested)
                 {
-                    failure = new RpcFailure(RpcFailureKind.Timeout, _timeoutReason);
+                    failure = new RpcFailure(RpcFailureKind.Timeout, $"No response within {_options.RequestTimeout.TotalSeconds:0.###}s");
                 }
                 catch(Exception ex) when(_classifier.Classify(ex) is { } exceptionFailure)
                 {
@@ -104,17 +105,11 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
 
             if(!shouldRetry)
             {
-                throw failure.Kind switch
-                {
-                    RpcFailureKind.Transient => new RpcRetriesExhaustedException(failure.Reason),
-                    RpcFailureKind.Timeout => CreateTimeoutException(failure.Reason),
-                    RpcFailureKind.SoftOverwhelmed or RpcFailureKind.HardOverwhelmed => CreateOverwhelmedException(failure.Reason),
-                    _ => throw new UnreachableException()
-                };
+                throw CreateFailureException(context.Method, failure, retryAttempt + 1, Stopwatch.GetElapsedTime(startTimestamp));
             }
 
             var retryDelay = GetRetryDelay(retryAttempt, failure.Kind);
-            _logger?.Resiliency.RetryingRequest(retryDelay, failure.Reason);
+            _logger?.Resiliency.RetryingRequest(context.Method, _chainName, retryDelay.TotalSeconds, retryAttempt + 1, failure.Kind, failure.Reason);
             _retryCounter?.Add(1, _retryTags);
 
             if(failure.Kind == RpcFailureKind.SoftOverwhelmed)
@@ -142,17 +137,23 @@ public sealed class EvmRpcResiliencyMiddleware : IRpcMiddleware
             : jitteredTicks));
     }
 
-    private RpcOverwhelmedException.Rejected CreateOverwhelmedException(string reason)
+    private RpcRequestFailedException CreateFailureException(string method, RpcFailure failure, int attempts, TimeSpan elapsed)
     {
-        _logger?.Resiliency.EndpointOverwhelmed(reason);
-        _overwhelmedCounter?.Add(1, _overwhelmedHardTags);
-        return new RpcOverwhelmedException.Rejected(reason);
-    }
+        _logger?.Resiliency.GivingUp(method, _chainName, attempts, elapsed.TotalSeconds, failure.Kind, failure.Reason);
 
-    private RpcOverwhelmedException.Timeout CreateTimeoutException(string reason)
-    {
-        _logger?.Resiliency.RequestTimedOut(reason);
-        _overwhelmedCounter?.Add(1, _overwhelmedTimeoutTags);
-        return new RpcOverwhelmedException.Timeout(reason);
+        switch(failure.Kind)
+        {
+            case RpcFailureKind.Transient:
+                return new RpcRetriesExhaustedException(_chainName, method, attempts, elapsed, failure.Reason);
+            case RpcFailureKind.Timeout:
+                _overwhelmedCounter?.Add(1, _overwhelmedTimeoutTags);
+                return new RpcOverwhelmedException.Timeout(_chainName, method, attempts, elapsed, failure.Reason);
+            case RpcFailureKind.SoftOverwhelmed:
+            case RpcFailureKind.HardOverwhelmed:
+                _overwhelmedCounter?.Add(1, _overwhelmedHardTags);
+                return new RpcOverwhelmedException.Rejected(_chainName, method, attempts, elapsed, failure.Reason);
+            default:
+                throw new UnreachableException();
+        }
     }
 }

@@ -13,8 +13,9 @@ namespace Farsight.Rpc.Sdk.Client;
 
 public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
 {
-    // Per request and endpoint, so a hanging endpoint fails over long before the resiliency middleware gives up
-    private static readonly TimeSpan _evmRequestTimeout = TimeSpan.FromSeconds(10);
+    // Per request and endpoint. Just below the resiliency middleware's default attempt timeout of 60 s,
+    // so a hanging endpoint is taken out of rotation before the middleware retries.
+    private static readonly TimeSpan _evmRequestTimeout = TimeSpan.FromSeconds(55);
     private static readonly TimeSpan _evmEndpointCooldown = TimeSpan.FromSeconds(30);
 
     private readonly IHttpClientFactory? _httpClientFactory;

@@ -2,55 +2,38 @@ using EtherSharp.RPC;
 using EtherSharp.RPC.Transport;
 using EtherSharp.Types;
 using Farsight.Rpc.Types.Evm;
-using System.Collections.Immutable;
 
 namespace Farsight.Rpc.Sdk.Evm;
 
 // Sends every request once, to the first available endpoint. Retries are left to EvmRpcResiliencyMiddleware,
 // whose next attempt goes to the next endpoint because the failure marked this one unavailable.
 internal sealed class FallbackEvmRpcTransport(
-    ImmutableArray<FallbackRpcEndpoint> endpoints,
-    EvmRpcErrorClassifier classifier,
+    Func<CancellationToken, Task<FallbackRpcEndpoints>> loadEndpoints,
     TimeSpan requestTimeout,
     TimeSpan cooldown
 ) : IRPCTransport, IAsyncDisposable
 {
-    private readonly ImmutableArray<FallbackRpcEndpoint> _endpoints = endpoints.IsDefaultOrEmpty
-        ? throw new ArgumentException("At least one endpoint is required.", nameof(endpoints))
-        : endpoints;
-    private readonly EvmRpcErrorClassifier _classifier = classifier;
+    private readonly Func<CancellationToken, Task<FallbackRpcEndpoints>> _loadEndpoints = loadEndpoints;
     private readonly TimeSpan _requestTimeout = requestTimeout;
     private readonly TimeSpan _cooldown = cooldown;
+    private FallbackRpcEndpoints? _endpoints;
 
-    // Subscriptions live on one connection, so they all stay on the first endpoint that supports them.
-    // Moving subscriptions between endpoints is deferred, see doc/evm-subscription-failover.md.
-    private readonly FallbackRpcEndpoint? _subscriptionEndpoint = endpoints.FirstOrDefault(static endpoint => endpoint.Transport.SupportsSubscriptions);
+    private FallbackRpcEndpoints Endpoints
+        => _endpoints ?? throw new InvalidOperationException("The transport is not initialized.");
 
-    public bool SupportsSubscriptions => _subscriptionEndpoint is not null;
+    public bool SupportsSubscriptions => Endpoints.Subscription is not null;
 
-    public event Action? OnConnectionEstablished
-    {
-        add => _subscriptionEndpoint?.Transport.OnConnectionEstablished += value;
-        remove => _subscriptionEndpoint?.Transport.OnConnectionEstablished -= value;
-    }
-
-    public event Action<Exception>? OnConnectionLost
-    {
-        add => _subscriptionEndpoint?.Transport.OnConnectionLost += value;
-        remove => _subscriptionEndpoint?.Transport.OnConnectionLost -= value;
-    }
-
-    public event Action<string, ReadOnlySpan<byte>>? OnSubscriptionMessage
-    {
-        add => _subscriptionEndpoint?.Transport.OnSubscriptionMessage += value;
-        remove => _subscriptionEndpoint?.Transport.OnSubscriptionMessage -= value;
-    }
+    // EtherSharp attaches its handlers while the client is built, before the endpoints are loaded
+    public event Action? OnConnectionEstablished;
+    public event Action<Exception>? OnConnectionLost;
+    public event Action<string, ReadOnlySpan<byte>>? OnSubscriptionMessage;
 
     // Returns once any endpoint is ready, so an unreachable WebSocket endpoint does not block startup.
     // Subscribing fails until the subscription endpoint is connected, just as it does while that endpoint reconnects.
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var initializations = _endpoints.Select(static endpoint => endpoint.InitializeAsync()).ToArray();
+        _endpoints ??= await LoadEndpointsAsync(cancellationToken);
+        var initializations = _endpoints.All.Select(static endpoint => endpoint.InitializeAsync()).ToArray();
 
         await foreach(var initialization in Task.WhenEach(initializations).WithCancellation(cancellationToken))
         {
@@ -148,10 +131,23 @@ internal sealed class FallbackEvmRpcTransport(
 
     public async ValueTask DisposeAsync()
     {
-        foreach(var endpoint in _endpoints)
+        foreach(var endpoint in _endpoints?.All ?? [])
         {
             await endpoint.DisposeAsync();
         }
+    }
+
+    private async Task<FallbackRpcEndpoints> LoadEndpointsAsync(CancellationToken cancellationToken)
+    {
+        var endpoints = await _loadEndpoints(cancellationToken);
+        if(endpoints.Subscription is { Transport: var transport })
+        {
+            transport.OnConnectionEstablished += () => OnConnectionEstablished?.Invoke();
+            transport.OnConnectionLost += exception => OnConnectionLost?.Invoke(exception);
+            transport.OnSubscriptionMessage += (subscriptionId, payload) => OnSubscriptionMessage?.Invoke(subscriptionId, payload);
+        }
+
+        return endpoints;
     }
 
     private Task<RpcResult<TResult>> SendAsync<TArgs, TResult>(
@@ -161,19 +157,25 @@ internal sealed class FallbackEvmRpcTransport(
         CancellationToken cancellationToken
     )
     {
+        var endpoints = Endpoints;
         var endpoint = context.Method switch
         {
-            "eth_subscribe" or "eth_unsubscribe" when _subscriptionEndpoint is not null => _subscriptionEndpoint,
+            "eth_subscribe" or "eth_unsubscribe" when endpoints.Subscription is not null => endpoints.Subscription,
             // With every endpoint unavailable the first one is tried anyway, instead of failing without a request
-            _ => _endpoints.FirstOrDefault(static candidate => candidate.IsAvailable) ?? _endpoints[0],
+            _ => endpoints.All.FirstOrDefault(static candidate => candidate.IsAvailable) ?? endpoints.All[0],
         };
-        return endpoint.RateLimiter.HandleAsync(context, ct => SendToEndpointAsync(endpoint, context, args, send, ct), cancellationToken);
+        return endpoint.RateLimiter.HandleAsync(
+            context,
+            ct => SendToEndpointAsync(endpoint, endpoints.Classifier, context, args, send, ct),
+            cancellationToken
+        );
     }
 
     // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint.
     // It is needed because the middleware's attempt timeout reaches the transport as a plain cancellation.
     private async Task<RpcResult<TResult>> SendToEndpointAsync<TArgs, TResult>(
         FallbackRpcEndpoint endpoint,
+        EvmRpcErrorClassifier classifier,
         RpcRequestContext context,
         TArgs args,
         Func<IRPCTransport, RpcRequestContext, TArgs, CancellationToken, Task<RpcResult<TResult>>> send,
@@ -187,7 +189,7 @@ internal sealed class FallbackEvmRpcTransport(
         {
             var result = await send(endpoint.Transport, context, args, timeoutCts.Token);
             if(result is RpcResult<TResult>.Error error
-                && IsEndpointFailure(_classifier.Classify(error)))
+                && IsEndpointFailure(classifier.Classify(error)))
             {
                 endpoint.MarkUnavailable(_cooldown);
             }
@@ -199,7 +201,7 @@ internal sealed class FallbackEvmRpcTransport(
             endpoint.MarkUnavailable(_cooldown);
             throw new TimeoutException($"No response within {_requestTimeout.TotalSeconds:0.###}s");
         }
-        catch(Exception ex) when(IsEndpointFailure(_classifier.Classify(ex)))
+        catch(Exception ex) when(IsEndpointFailure(classifier.Classify(ex)))
         {
             endpoint.MarkUnavailable(_cooldown);
             throw;

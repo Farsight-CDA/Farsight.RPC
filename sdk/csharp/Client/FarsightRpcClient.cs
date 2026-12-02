@@ -1,5 +1,6 @@
 using EtherSharp.RPC.Transport;
 using Farsight.Chains;
+using Farsight.Rpc.Sdk.Evm;
 using Farsight.Rpc.Types;
 using System.Collections.Immutable;
 using System.Net;
@@ -8,10 +9,20 @@ using static Farsight.Rpc.Sdk.Client.IFarsightRpcClient;
 
 namespace Farsight.Rpc.Sdk.Client;
 
-public sealed class FarsightRpcClient : IFarsightRpcClient
+public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
 {
+    // Per request and endpoint, so a hanging endpoint fails over long before the resiliency middleware gives up
+    private static readonly TimeSpan _evmRequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _evmEndpointCooldown = TimeSpan.FromSeconds(30);
+
     private readonly IHttpClientFactory? _httpClientFactory;
     private readonly HttpClient? _httpClient;
+
+    // Loaded once per API key and shared by all of its EVM transports
+    private readonly Lock _evmRpcsLock = new Lock();
+    private readonly Dictionary<string, Task<ApiKeyEvmRpcs>> _evmRpcs = [];
+    private readonly CancellationTokenSource _disposeCts = new CancellationTokenSource();
+    private bool _isDisposed;
 
     internal FarsightRpcClient(IHttpClientFactory httpClientFactory)
     {
@@ -135,7 +146,86 @@ public sealed class FarsightRpcClient : IFarsightRpcClient
     }
 
     public IRPCTransport CreateEvmTransport(string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider)
-        => throw new NotImplementedException();
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        ArgumentNullException.ThrowIfNull(chain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+
+        return new FallbackEvmRpcTransport(
+            async ct => (await GetEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _evmRequestTimeout, serviceProvider),
+            _evmRequestTimeout,
+            _evmEndpointCooldown
+        );
+    }
+
+    public void Dispose()
+    {
+        lock(_evmRpcsLock)
+        {
+            if(_isDisposed)
+            {
+                return;
+            }
+
+            _isDisposed = true;
+            foreach(var load in _evmRpcs.Values)
+            {
+                _ = load.ContinueWith(
+                    static load => load.Result.Dispose(),
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnRanToCompletion,
+                    TaskScheduler.Default
+                );
+            }
+        }
+
+        _disposeCts.Cancel();
+        _httpClient?.Dispose();
+    }
+
+    private async Task<ApiKeyEvmRpcs> GetEvmRpcsAsync(string apiKey, CancellationToken cancellationToken)
+    {
+        Task<ApiKeyEvmRpcs>? load;
+        lock(_evmRpcsLock)
+        {
+            ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+            if(!_evmRpcs.TryGetValue(apiKey, out load))
+            {
+                load = LoadEvmRpcsAsync(apiKey);
+                _evmRpcs.Add(apiKey, load);
+            }
+        }
+
+        try
+        {
+            return await load.WaitAsync(cancellationToken);
+        }
+        catch when(load.IsFaulted || load.IsCanceled)
+        {
+            // A failed load is dropped, so the next transport of the API key retries it
+            lock(_evmRpcsLock)
+            {
+                if(_evmRpcs.TryGetValue(apiKey, out var current) && current == load)
+                {
+                    _ = _evmRpcs.Remove(apiKey);
+                }
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<ApiKeyEvmRpcs> LoadEvmRpcsAsync(string apiKey)
+    {
+        var result = await GetRpcsAsync(apiKey, _disposeCts.Token);
+        return result switch
+        {
+            GetRpcsResult.Success success => new ApiKeyEvmRpcs(success),
+            GetRpcsResult.InvalidApiKey => throw new InvalidOperationException("The Farsight RPC API key was rejected."),
+        };
+    }
 
     private HttpClient CreateClient()
         => _httpClientFactory?.CreateClient(DependencyInjection.HTTP_CLIENT_NAME) ?? _httpClient!;

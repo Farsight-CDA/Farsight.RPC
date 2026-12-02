@@ -1,7 +1,9 @@
 using EtherSharp.RPC;
 using EtherSharp.RPC.Transport;
 using EtherSharp.Types;
+using Farsight.Rpc.Sdk.Common.Extensions;
 using Farsight.Rpc.Types.Evm;
+using Microsoft.Extensions.Logging;
 
 namespace Farsight.Rpc.Sdk.Evm;
 
@@ -10,12 +12,18 @@ namespace Farsight.Rpc.Sdk.Evm;
 internal sealed class FallbackEvmRpcTransport(
     Func<CancellationToken, Task<FallbackRpcEndpoints>> loadEndpoints,
     TimeSpan requestTimeout,
-    TimeSpan cooldown
+    TimeSpan cooldown,
+    string chain,
+    string tag,
+    ILoggerFactory? loggerFactory
 ) : IRPCTransport, IAsyncDisposable
 {
     private readonly Func<CancellationToken, Task<FallbackRpcEndpoints>> _loadEndpoints = loadEndpoints;
     private readonly TimeSpan _requestTimeout = requestTimeout;
     private readonly TimeSpan _cooldown = cooldown;
+    private readonly string _chain = chain;
+    private readonly string _tag = tag;
+    private readonly ILogger? _logger = loggerFactory?.CreateLogger<FallbackEvmRpcTransport>();
     private FallbackRpcEndpoints? _endpoints;
 
     private FallbackRpcEndpoints Endpoints
@@ -189,26 +197,44 @@ internal sealed class FallbackEvmRpcTransport(
         {
             var result = await send(endpoint.Transport, context, args, timeoutCts.Token);
             if(result is RpcResult<TResult>.Error error
-                && IsEndpointFailure(classifier.Classify(error)))
+                && classifier.Classify(error) is { } failure
+                && IsEndpointFailure(failure))
             {
-                endpoint.MarkUnavailable(_cooldown);
+                TakeOutOfRotation(endpoint, context.Method, failure);
             }
 
             return result;
         }
         catch(OperationCanceledException) when(timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            endpoint.MarkUnavailable(_cooldown);
-            throw new TimeoutException($"No response within {_requestTimeout.TotalSeconds:0.###}s");
+            var timeout = new TimeoutException($"No response within {_requestTimeout.TotalSeconds:0.###}s");
+            TakeOutOfRotation(endpoint, context.Method, new RpcFailure(RpcFailureKind.Timeout, timeout.Message));
+            throw timeout;
         }
-        catch(Exception ex) when(IsEndpointFailure(classifier.Classify(ex)))
+        catch(Exception ex) when(classifier.Classify(ex) is { } failure && IsEndpointFailure(failure))
         {
-            endpoint.MarkUnavailable(_cooldown);
+            TakeOutOfRotation(endpoint, context.Method, failure);
             throw;
         }
     }
 
     // Hard overwhelms mean the request is too large, which another endpoint would not fix
-    private static bool IsEndpointFailure(RpcFailure? failure)
-        => failure?.Kind is RpcFailureKind.Transient or RpcFailureKind.SoftOverwhelmed or RpcFailureKind.Timeout;
+    private static bool IsEndpointFailure(RpcFailure failure)
+        => failure.Kind is RpcFailureKind.Transient or RpcFailureKind.SoftOverwhelmed or RpcFailureKind.Timeout;
+
+    private void TakeOutOfRotation(FallbackRpcEndpoint endpoint, string method, RpcFailure failure)
+    {
+        endpoint.MarkUnavailable(_cooldown);
+        _logger?.FallbackTransport.EndpointUnavailable(
+            endpoint.Rpc.Provider.Name,
+            endpoint.Rpc.Id,
+            endpoint.Rpc.Order,
+            _tag,
+            _chain,
+            _cooldown.TotalSeconds,
+            method,
+            failure.Kind,
+            failure.Reason
+        );
+    }
 }

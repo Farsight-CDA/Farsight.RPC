@@ -2,6 +2,8 @@ using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Rpc.Sdk.Evm;
 using Farsight.Rpc.Types;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Collections.Immutable;
 using System.Net;
 using System.Net.Http.Json;
@@ -155,7 +157,10 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         return new FallbackEvmRpcTransport(
             async ct => (await GetEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _evmRequestTimeout, serviceProvider),
             _evmRequestTimeout,
-            _evmEndpointCooldown
+            _evmEndpointCooldown,
+            chain.Name,
+            tag,
+            serviceProvider.GetService<ILoggerFactory>()
         );
     }
 

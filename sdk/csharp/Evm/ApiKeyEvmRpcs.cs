@@ -26,6 +26,7 @@ internal sealed class ApiKeyEvmRpcs(GetRpcsResult.Success rpcs) : IDisposable
             .Where(endpoint => endpoint.HasTag(tag))
             .OrderBy(static endpoint => endpoint.Order)
             .Select(endpoint => new FallbackRpcEndpoint(
+                endpoint,
                 CreateTransport(endpoint, tag, requestTimeout, serviceProvider),
                 _rateLimiters[endpoint.Provider.Id]
             ))

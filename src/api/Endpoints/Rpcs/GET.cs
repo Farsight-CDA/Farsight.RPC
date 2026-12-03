@@ -127,7 +127,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             Address = rpc.Address,
             ProviderId = rpc.ProviderId,
             Capabilities = rpc.Capabilities,
-            EthGetLogsLimit = rpc.EthGetLogsLimit - 1,
+            EthGetLogsLimit = rpc.EthGetLogsLimit,
             Order = rpc.Order,
             Tags = [.. tags.Select(static tag => tag.Name).Order(StringComparer.Ordinal)],
         };

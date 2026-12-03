@@ -1,7 +1,7 @@
 {
   "Name": "Mantle",
   "ChainId": 5000,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 200000,

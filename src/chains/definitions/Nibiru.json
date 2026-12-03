@@ -1,7 +1,7 @@
 {
   "Name": "Nibiru",
   "ChainId": 6900,
-  "CanReorg": false,
+  "Finality": "Instant",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 4294,

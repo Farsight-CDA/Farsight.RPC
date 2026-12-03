@@ -1,7 +1,7 @@
 {
   "Name": "Plume",
   "ChainId": 98866,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 1125899906,

@@ -1,7 +1,7 @@
 {
   "Name": "Plasma",
   "ChainId": 9745,
-  "CanReorg": true,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 36,

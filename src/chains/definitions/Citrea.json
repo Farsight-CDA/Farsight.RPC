@@ -1,7 +1,7 @@
 {
   "Name": "Citrea",
   "ChainId": 4114,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 10,

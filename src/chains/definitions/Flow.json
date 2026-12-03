@@ -1,7 +1,7 @@
 {
   "Name": "Flow",
   "ChainId": 747,
-  "CanReorg": true,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 120,

@@ -1,7 +1,7 @@
 {
   "Name": "Metis",
   "ChainId": 1088,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 1100,

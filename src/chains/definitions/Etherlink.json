@@ -1,7 +1,7 @@
 {
   "Name": "Etherlink",
   "ChainId": 42793,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 1125899906,

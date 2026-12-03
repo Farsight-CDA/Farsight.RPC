@@ -1,7 +1,7 @@
 {
   "Name": "Sei",
   "ChainId": 1329,
-  "CanReorg": false,
+  "Finality": "Instant",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": false,
   "BlockGasLimitM": 12,

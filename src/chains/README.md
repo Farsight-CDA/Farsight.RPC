@@ -23,7 +23,7 @@ Each `ChainMetadata` record contains:
 | Property | Type | Description |
 |---|---|---|
 | `Name` | `string` | Human-readable chain name |
-| `CanReorg` | `bool` | Whether the chain can reorganize |
+| `Finality` | `FinalityType` | How quickly blocks become irreversible: `Slow` (minutes or L1-dependent), `Fast` (finalized within a few blocks, latest can still change) or `Instant` (latest is final) |
 | `SupportsPriorityFees` | `bool` | Whether priority fees are supported |
 | `SupportsGasRefunds` | `bool` | Whether gas refunds are supported |
 | `BlockGasLimitM` | `ulong` | Block gas limit (in millions) |

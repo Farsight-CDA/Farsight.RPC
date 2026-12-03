@@ -1,7 +1,7 @@
 {
   "Name": "Avalanche",
   "ChainId": 43114,
-  "CanReorg": true,
+  "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 15,

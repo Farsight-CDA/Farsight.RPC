@@ -1,7 +1,7 @@
 {
   "Name": "Rootstock",
   "ChainId": 30,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 7,

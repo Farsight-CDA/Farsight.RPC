@@ -1,7 +1,7 @@
 {
   "Name": "Optimism",
   "ChainId": 10,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 40,

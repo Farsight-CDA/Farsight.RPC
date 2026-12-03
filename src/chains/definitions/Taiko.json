@@ -1,7 +1,7 @@
 {
   "Name": "Taiko",
   "ChainId": 167000,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 46,

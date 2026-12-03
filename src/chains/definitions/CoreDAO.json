@@ -1,7 +1,7 @@
 {
   "Name": "CoreDAO",
   "ChainId": 1116,
-  "CanReorg": true,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 50,

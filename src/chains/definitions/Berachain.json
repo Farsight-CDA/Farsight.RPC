@@ -1,7 +1,7 @@
 {
   "Name": "Berachain",
   "ChainId": 80094,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 36,

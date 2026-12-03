@@ -1,7 +1,7 @@
 {
   "Name": "TAC",
   "ChainId": 239,
-  "CanReorg": false,
+  "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 90,

@@ -1,7 +1,7 @@
 {
   "Name": "Ethereum",
   "ChainId": 1,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 60,

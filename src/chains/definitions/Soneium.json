@@ -1,7 +1,7 @@
 {
   "Name": "Soneium",
   "ChainId": 1868,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 40,

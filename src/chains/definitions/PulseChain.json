@@ -1,7 +1,7 @@
 {
   "Name": "PulseChain",
   "ChainId": 369,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 30,

@@ -1,7 +1,7 @@
 {
   "Name": "Sonic",
   "ChainId": 146,
-  "CanReorg": true,
+  "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 5000,

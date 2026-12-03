@@ -1,7 +1,7 @@
 {
   "Name": "BSC",
   "ChainId": 56,
-  "CanReorg": true,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 55,

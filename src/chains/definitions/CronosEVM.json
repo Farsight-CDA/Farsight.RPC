@@ -1,7 +1,7 @@
 {
   "Name": "CronosEVM",
   "ChainId": 25,
-  "CanReorg": true,
+  "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 60,

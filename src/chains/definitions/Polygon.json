@@ -1,7 +1,7 @@
 {
   "Name": "Polygon",
   "ChainId": 137,
-  "CanReorg": true,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 120,

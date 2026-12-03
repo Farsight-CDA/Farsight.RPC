@@ -1,7 +1,7 @@
 {
   "Name": "Robinhood Chain",
   "ChainId": 4663,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 1125899906,

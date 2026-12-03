@@ -1,7 +1,7 @@
 {
   "Name": "Monad",
   "ChainId": 143,
-  "CanReorg": false,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 200,

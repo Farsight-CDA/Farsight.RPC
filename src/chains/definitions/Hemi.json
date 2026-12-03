@@ -1,7 +1,7 @@
 {
   "Name": "Hemi",
   "ChainId": 43111,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 30,

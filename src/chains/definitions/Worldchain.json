@@ -1,7 +1,7 @@
 {
   "Name": "Worldchain",
   "ChainId": 480,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 280,

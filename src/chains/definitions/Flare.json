@@ -1,7 +1,7 @@
 {
   "Name": "Flare",
   "ChainId": 14,
-  "CanReorg": true,
+  "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 15,

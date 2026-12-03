@@ -1,7 +1,7 @@
 {
   "Name": "HyperEVM",
   "ChainId": 999,
-  "CanReorg": true,
+  "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 3,

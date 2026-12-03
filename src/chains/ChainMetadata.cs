@@ -7,7 +7,7 @@ namespace Farsight.Chains;
 /// </summary>
 /// <param name="Name">The human-readable name of the chain.</param>
 /// <param name="ChainId">The EVM chain identifier.</param>
-/// <param name="CanReorg">Whether the chain can experience reorganizations.</param>
+/// <param name="Finality">How quickly blocks on the chain become irreversible.</param>
 /// <param name="SupportsPriorityFees">Whether the chain supports priority fees.</param>
 /// <param name="SupportsGasRefunds">Whether the chain supports gas refunds.</param>
 /// <param name="BlockGasLimitM">The block gas limit in millions.</param>
@@ -19,7 +19,7 @@ namespace Farsight.Chains;
 public sealed record ChainMetadata(
     string Name,
     ulong ChainId,
-    bool CanReorg,
+    FinalityType Finality,
     bool SupportsPriorityFees,
     bool SupportsGasRefunds,
     ulong BlockGasLimitM,

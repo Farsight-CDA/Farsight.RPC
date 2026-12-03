@@ -1,7 +1,7 @@
 {
   "Name": "Tempo",
   "ChainId": 4217,
-  "CanReorg": false,
+  "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 500,

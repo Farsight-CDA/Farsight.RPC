@@ -1,7 +1,7 @@
 {
   "Name": "Fraxtal",
   "ChainId": 252,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 30,

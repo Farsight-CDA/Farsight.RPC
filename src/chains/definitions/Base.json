@@ -1,7 +1,7 @@
 {
   "Name": "Base",
   "ChainId": 8453,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 400,

@@ -1,7 +1,7 @@
 {
   "Name": "Stable",
   "ChainId": 988,
-  "CanReorg": true,
+  "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
   "BlockGasLimitM": 100,

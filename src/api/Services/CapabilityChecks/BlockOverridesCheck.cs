@@ -24,7 +24,7 @@ public sealed class BlockOverridesCheck() : RpcCapabilityCheck(RpcCapability.Blo
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     )
     {

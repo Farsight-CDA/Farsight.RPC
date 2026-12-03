@@ -24,7 +24,7 @@ public sealed class CreateAccessListCheck() : RpcCapabilityCheck(RpcCapability.C
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     )
     {
@@ -40,7 +40,7 @@ public sealed class CreateAccessListCheck() : RpcCapabilityCheck(RpcCapability.C
                 {
                     From = _probeSigner.Address,
                     GasLimit = 21_000,
-                    TargetHeight = TargetHeight.Height(latestBlockNumber),
+                    TargetHeight = TargetHeight.Height(context.LatestBlockNumber),
                 },
                 cancellationToken: cancellationToken
             );

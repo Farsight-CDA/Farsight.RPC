@@ -15,7 +15,7 @@ public sealed class StateOverridesCheck() : RpcCapabilityCheck(RpcCapability.Sta
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     )
     {

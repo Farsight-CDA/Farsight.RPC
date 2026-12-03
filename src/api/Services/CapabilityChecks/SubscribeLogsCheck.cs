@@ -14,7 +14,7 @@ public sealed class SubscribeLogsCheck() : RpcCapabilityCheck(RpcCapability.Subs
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     )
     {

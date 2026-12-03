@@ -52,7 +52,7 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
 
     public abstract Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     );
 

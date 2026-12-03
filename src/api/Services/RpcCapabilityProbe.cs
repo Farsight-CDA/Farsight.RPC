@@ -1,5 +1,7 @@
 using EtherSharp.Client;
+using EtherSharp.Common.Exceptions;
 using EtherSharp.Query;
+using EtherSharp.Types;
 using Farsight.Common;
 using Farsight.Rpc.Api.Services.CapabilityChecks;
 using Farsight.Rpc.Types;
@@ -33,7 +35,8 @@ public sealed partial class RpcCapabilityProbe : Transient
             cancellationToken: cancellationToken
         );
 
-        var results = await RunChecksAsync(client, RpcCapabilityCheck.All, latestBlockNumber, cancellationToken);
+        var context = new CapabilityCheckContext(latestBlockNumber, await TryGetFinalizedBlockNumberAsync(client, cancellationToken));
+        var results = await RunChecksAsync(client, RpcCapabilityCheck.All, context, cancellationToken);
 
         var capabilities = new List<RpcCapability>(results.Count);
         var errors = new List<RpcCapabilityError>();
@@ -78,23 +81,37 @@ public sealed partial class RpcCapabilityProbe : Transient
     public static async Task<IReadOnlyDictionary<RpcCapability, CapabilityProbeResult>> RunChecksAsync(
         IEtherClient client,
         IEnumerable<RpcCapabilityCheck> checks,
-        ulong? latestBlockNumber,
+        CapabilityCheckContext? context,
         CancellationToken cancellationToken
     )
     {
         var applicableChecks = checks.Where(check => check.AppliesTo(client)).ToArray();
 
-        if(latestBlockNumber is null && applicableChecks.Any(check => check.RequiresLatestBlockNumber))
+        if(context is null && applicableChecks.Any(check => check.RequiresLatestBlockNumber))
         {
-            throw new ArgumentNullException(nameof(latestBlockNumber), "A requested check requires the latest block number.");
+            throw new ArgumentNullException(nameof(context), "A requested check requires the latest block number.");
         }
 
         var results = new Dictionary<RpcCapability, CapabilityProbeResult>();
         foreach(var check in applicableChecks)
         {
             // Only checks that do not require the block number can observe the fallback.
-            results[check.Capability] = await check.RunAsync(client, latestBlockNumber ?? 0, cancellationToken);
+            results[check.Capability] = await check.RunAsync(client, context ?? new CapabilityCheckContext(0, null), cancellationToken);
         }
         return results;
+    }
+
+    // Some chains and RPCs have no finalized block
+    private static async Task<ulong?> TryGetFinalizedBlockNumberAsync(IEtherClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var block = await client.Blocks.GetBlockAtHeightAsync(TargetHeight.Finalized, cancellationToken: cancellationToken);
+            return block?.Number;
+        }
+        catch(RpcException)
+        {
+            return null;
+        }
     }
 }

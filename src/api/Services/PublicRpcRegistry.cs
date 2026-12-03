@@ -294,7 +294,7 @@ public partial class PublicRpcRegistry : Singleton
             var results = await RpcCapabilityProbe.RunChecksAsync(
                 client,
                 [RpcCapabilityCheck.SendRawTransaction],
-                latestBlockNumber: null,
+                context: null,
                 cancellationToken
             );
 

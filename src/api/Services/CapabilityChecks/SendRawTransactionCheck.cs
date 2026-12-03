@@ -36,7 +36,7 @@ public sealed class SendRawTransactionCheck() : RpcCapabilityCheck(RpcCapability
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     )
     {

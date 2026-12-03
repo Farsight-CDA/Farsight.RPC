@@ -17,17 +17,36 @@ public sealed partial class GetLogsCheck() : RpcCapabilityCheck(RpcCapability.Ge
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
-        ulong latestBlockNumber,
+        CapabilityCheckContext context,
         CancellationToken cancellationToken
     )
     {
         var eth = client.AsInternal().Provider.GetRequiredService<IEthRpcModule>();
+        var result = await FindLimitAsync(eth, context.LatestBlockNumber, cancellationToken);
+
+        if(result is not CapabilityProbeResult.EthGetLogsSupported supported)
+        {
+            return result;
+        }
+
+        string? error = await TryGetTaggedRangeErrorAsync(eth, context.FinalizedBlockNumber, supported.Limit, cancellationToken);
+        return error is null
+            ? result
+            : Unsupported($"eth_getLogs up to finalized failed: {error}");
+    }
+
+    private static async Task<CapabilityProbeResult> FindLimitAsync(
+        IEthRpcModule eth,
+        ulong latestBlockNumber,
+        CancellationToken cancellationToken
+    )
+    {
         ulong maximumRange = Math.Min(MAXIMUM_RANGE, latestBlockNumber + 1);
 
         string error;
         try
         {
-            await GetLogsAsync(eth, latestBlockNumber, maximumRange, cancellationToken);
+            await GetLogsAsync(eth, TargetHeight.Height(latestBlockNumber), latestBlockNumber, maximumRange, cancellationToken);
             return new CapabilityProbeResult.EthGetLogsSupported(maximumRange, Warning: null);
         }
         catch(RpcException ex)
@@ -50,7 +69,7 @@ public sealed partial class GetLogsCheck() : RpcCapabilityCheck(RpcCapability.Ge
 
             try
             {
-                await GetLogsAsync(eth, latestBlockNumber, range, cancellationToken);
+                await GetLogsAsync(eth, TargetHeight.Height(latestBlockNumber), latestBlockNumber, range, cancellationToken);
                 return new CapabilityProbeResult.EthGetLogsSupported(range, Warning: error);
             }
             catch(RpcException)
@@ -62,17 +81,44 @@ public sealed partial class GetLogsCheck() : RpcCapabilityCheck(RpcCapability.Ge
         return Unsupported(error);
     }
 
-    private static Task GetLogsAsync(
+    // ReadToTargetAsync in Farsight.Rpc.Sdk reads up to a block tag in requests of up to three quarters of the limit.
+    // Some RPCs measure such a range up to the chain head instead, which fails on chains whose finalized block lags far behind it.
+    private static async Task<string?> TryGetTaggedRangeErrorAsync(
         IEthRpcModule eth,
-        ulong latestBlockNumber,
+        ulong? finalizedBlockNumber,
+        ulong limit,
+        CancellationToken cancellationToken
+    )
+    {
+        // RPCs without a finalized block are never read up to it
+        if(finalizedBlockNumber is not ulong finalizedHeight)
+        {
+            return null;
+        }
+
+        try
+        {
+            await GetLogsAsync(eth, TargetHeight.Finalized, finalizedHeight, Math.Min(limit - (limit / 4), finalizedHeight + 1), cancellationToken);
+            return null;
+        }
+        catch(RpcException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    private static Task<Log[]> GetLogsAsync(
+        IEthRpcModule eth,
+        TargetHeight toBlock,
+        ulong toBlockNumber,
         ulong range,
         CancellationToken cancellationToken
     )
     {
-        ulong fromBlock = latestBlockNumber - (range - 1);
+        ulong fromBlock = toBlockNumber - (range - 1);
         return eth.GetLogsAsync(
             fromBlock == 0 ? TargetHeight.Earliest : TargetHeight.Height(fromBlock),
-            TargetHeight.Height(latestBlockNumber),
+            toBlock,
             new EventFilter([_probeAddress], EventTopics.Any),
             blockHash: null,
             cancellationToken: cancellationToken

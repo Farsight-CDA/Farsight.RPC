@@ -8,5 +8,6 @@ internal static class LoggerExtensions
     extension(ILogger logger)
     {
         public FallbackTransportLogger FallbackTransport => new FallbackTransportLogger(logger);
+        public LogReaderLogger LogReader => new LogReaderLogger(logger);
     }
 }

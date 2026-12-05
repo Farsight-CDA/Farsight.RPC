@@ -25,33 +25,6 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore Farsight.Rpc.slnx
 
-      - name: Calculate NuGet package versions
-        id: nuget_versions
-        shell: bash
-        run: |
-          resolve_private_version() {
-            local project_path="$1"
-            local output_name="$2"
-            local version
-
-            version="$(dotnet msbuild "$project_path" -nologo -getProperty:Version)"
-
-            if [[ -z "$version" ]]; then
-              echo "Could not resolve Version for $project_path"
-              exit 1
-            fi
-
-            if [[ ! "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-.*)?$ ]]; then
-              echo "Unexpected Version format '$version' in $project_path"
-              exit 1
-            fi
-
-            echo "$output_name=${BASH_REMATCH[1]}-private.${{ github.run_number }}.${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
-          }
-
-          resolve_private_version "sdk/csharp/Farsight.Rpc.Sdk.csproj" "rpc_sdk_version"
-          resolve_private_version "src/chains/Farsight.Chains.csproj" "chains_version"
-
       - name: Build .NET solution
         run: dotnet build Farsight.Rpc.slnx --configuration Release --no-restore -warnaserror
 
@@ -61,8 +34,9 @@ jobs:
       - name: Pack NuGet packages
         shell: bash
         run: |
-          dotnet pack sdk/csharp/Farsight.Rpc.Sdk.csproj --configuration Release --no-restore --output ./nupkgs -p:Version=${{ steps.nuget_versions.outputs.rpc_sdk_version }}
-          dotnet pack src/chains/Farsight.Chains.csproj --configuration Release --no-restore --output ./nupkgs -p:Version=${{ steps.nuget_versions.outputs.chains_version }}
+          version_suffix="private.${{ github.run_number }}.${{ github.run_attempt }}"
+          dotnet pack sdk/csharp/Farsight.Rpc.Sdk.csproj --configuration Release --no-build --output ./nupkgs --version-suffix "$version_suffix"
+          dotnet pack src/chains/Farsight.Chains.csproj --configuration Release --no-build --output ./nupkgs --version-suffix "$version_suffix"
 
       - name: Publish NuGet packages
         env:

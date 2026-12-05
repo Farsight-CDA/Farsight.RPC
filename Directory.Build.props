@@ -7,7 +7,7 @@
 		<BaseIntermediateOutputPath>obj/$(OS)/</BaseIntermediateOutputPath>
 		<BaseOutputPath>bin/$(OS)/</BaseOutputPath>
 		<DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
-		<AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(Version)', '[-+].*$', ''))</AssemblyVersion>
+		<AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Replace('$(VersionPrefix)', '[-+].*$', ''))</AssemblyVersion>
 		<FileVersion>$(AssemblyVersion)</FileVersion>
 	</PropertyGroup>
 </Project>

@@ -370,3 +370,6 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# UI build output, copied in by docker/api.Dockerfile
+/src/api/wwwroot/

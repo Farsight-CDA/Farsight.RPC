@@ -72,5 +72,10 @@ public static class App
             x.Serializer.Options.Converters.Add(new JsonStringEnumConverter<WalletCurve>());
             x.Serializer.Options.Converters.Add(new JsonStringEnumConverter<WalletAddressFormat>());
         });
+
+        // The UI is built into wwwroot by docker/api.Dockerfile
+        app.MapStaticAssets();
+        app.MapFallback("/api/{**path}", static (string path) => Results.NotFound());
+        app.MapFallbackToFile("index.html");
     }
 }

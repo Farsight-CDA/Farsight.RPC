@@ -7,3 +7,6 @@
 **/*.suo
 nupkgs
 README.md
+src/ui/node_modules
+src/ui/dist
+src/api/wwwroot

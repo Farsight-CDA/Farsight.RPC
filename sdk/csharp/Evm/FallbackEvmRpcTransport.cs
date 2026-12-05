@@ -15,6 +15,7 @@ internal sealed class FallbackEvmRpcTransport(
     TimeSpan cooldown,
     string chain,
     string tag,
+    int? maxConcurrentRequests,
     ILoggerFactory? loggerFactory
 ) : IRPCTransport, IAsyncDisposable
 {
@@ -23,6 +24,9 @@ internal sealed class FallbackEvmRpcTransport(
     private readonly TimeSpan _cooldown = cooldown;
     private readonly string _chain = chain;
     private readonly string _tag = tag;
+    private readonly SemaphoreSlim? _concurrencyLimiter = maxConcurrentRequests is int maxConcurrency
+        ? new SemaphoreSlim(maxConcurrency, maxConcurrency)
+        : null;
     private readonly ILogger? _logger = loggerFactory?.CreateLogger<FallbackEvmRpcTransport>();
     private bool _isInitialized;
 
@@ -183,20 +187,33 @@ internal sealed class FallbackEvmRpcTransport(
 
         return endpoints.RetryPolicy.ExecuteAsync(
             context.Method,
-            ct =>
+            async ct =>
             {
-                endpoint = SelectEndpoint(endpoints, context.Method);
-                // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint
-                return endpoint.RateLimiter.HandleAsync(
-                    context,
-                    async rateLimitedCt =>
-                    {
-                        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(rateLimitedCt);
-                        timeoutCts.CancelAfter(_requestTimeout);
-                        return await send(endpoint.Transport, context, args, timeoutCts.Token);
-                    },
-                    ct
-                );
+                // Limits attempts instead of requests, so requests waiting to retry do not hold a slot
+                if(_concurrencyLimiter is not null)
+                {
+                    await _concurrencyLimiter.WaitAsync(ct);
+                }
+
+                try
+                {
+                    endpoint = SelectEndpoint(endpoints, context.Method);
+                    // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint
+                    return await endpoint.RateLimiter.HandleAsync(
+                        context,
+                        async rateLimitedCt =>
+                        {
+                            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(rateLimitedCt);
+                            timeoutCts.CancelAfter(_requestTimeout);
+                            return await send(endpoint.Transport, context, args, timeoutCts.Token);
+                        },
+                        ct
+                    );
+                }
+                finally
+                {
+                    _ = _concurrencyLimiter?.Release();
+                }
             },
             failure =>
             {

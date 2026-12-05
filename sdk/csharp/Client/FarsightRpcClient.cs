@@ -150,12 +150,18 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         }
     }
 
-    public IRPCTransport CreateEvmTransport(string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider)
+    public IRPCTransport CreateEvmTransport(
+        string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider, int? maxConcurrentRequests = null
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
         ArgumentNullException.ThrowIfNull(chain);
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         ArgumentNullException.ThrowIfNull(serviceProvider);
+        if(maxConcurrentRequests is int maxConcurrency)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxConcurrency, nameof(maxConcurrentRequests));
+        }
 
         return new FallbackEvmRpcTransport(
             async ct => (await GetEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _resiliencyOptions, serviceProvider),
@@ -163,9 +169,19 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
             _evmEndpointCooldown,
             chain.Name,
             tag,
+            maxConcurrentRequests,
             serviceProvider.GetService<ILoggerFactory>()
         );
     }
+
+    public IRPCTransport CreateRealtimeArchiveEvmTransport(
+        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider,
+        string realtimeTag = "realtime", string archiveTag = "archive",
+        int? maxConcurrentRealtimeRequests = null, int? maxConcurrentArchiveRequests = null
+    ) => new RealtimeArchiveEvmRpcTransport(
+        CreateEvmTransport(apiKey, chain, realtimeTag, serviceProvider, maxConcurrentRealtimeRequests),
+        CreateEvmTransport(apiKey, chain, archiveTag, serviceProvider, maxConcurrentArchiveRequests)
+    );
 
     public void Dispose()
     {

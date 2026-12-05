@@ -4,7 +4,6 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 100,
   "NativeCurrency": {
     "Name": "USDT0",
     "Symbol": "USDT0",

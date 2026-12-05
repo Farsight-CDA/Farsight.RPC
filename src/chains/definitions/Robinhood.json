@@ -4,7 +4,6 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 1125899906,
   "NativeCurrency": {
     "Name": "Ether",
     "Symbol": "ETH",

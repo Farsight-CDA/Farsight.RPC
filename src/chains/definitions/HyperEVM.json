@@ -4,7 +4,6 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 3,
   "NativeCurrency": {
     "Name": "HYPE",
     "Symbol": "HYPE",

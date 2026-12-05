@@ -4,7 +4,6 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 500,
   "NativeCurrency": {
     "Name": "US Dollar",
     "Symbol": "USD",

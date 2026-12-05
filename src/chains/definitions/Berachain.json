@@ -4,7 +4,6 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 36,
   "NativeCurrency": {
     "Name": "BERA",
     "Symbol": "BERA",

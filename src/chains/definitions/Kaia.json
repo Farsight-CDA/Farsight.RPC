@@ -4,7 +4,6 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 500,
   "NativeCurrency": {
     "Name": "Kaia",
     "Symbol": "KAIA",

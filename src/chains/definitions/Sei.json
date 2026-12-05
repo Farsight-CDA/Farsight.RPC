@@ -4,7 +4,6 @@
   "Finality": "Instant",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": false,
-  "BlockGasLimitM": 12,
   "NativeCurrency": {
     "Name": "Sei",
     "Symbol": "SEI",

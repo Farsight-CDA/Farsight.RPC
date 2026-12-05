@@ -26,7 +26,6 @@ Each `ChainMetadata` record contains:
 | `Finality` | `FinalityType` | How quickly blocks become irreversible: `Slow` (minutes or L1-dependent), `Fast` (finalized within a few blocks, latest can still change) or `Instant` (latest is final) |
 | `SupportsPriorityFees` | `bool` | Whether priority fees are supported |
 | `SupportsGasRefunds` | `bool` | Whether gas refunds are supported |
-| `BlockGasLimitM` | `ulong` | Block gas limit (in millions) |
 | `EthCallGasLimitM` | `ulong?` | Optional `eth_call` gas limit (in millions) for chains whose RPCs default to less gas than they accept |
 | `NativeCurrency` | `NativeCurrency` | Native currency info (name, symbol, decimals, Pyth feed ID) |
 | `FlashCallerAddress` | `Address` | Flash caller contract address |

@@ -4,7 +4,6 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 90,
   "NativeCurrency": {
     "Name": "TAC",
     "Symbol": "TAC",

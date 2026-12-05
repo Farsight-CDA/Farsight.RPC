@@ -4,7 +4,6 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 200,
   "EthCallGasLimitM": 150,
   "NativeCurrency": {
     "Name": "MON",

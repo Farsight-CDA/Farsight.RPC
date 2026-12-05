@@ -4,7 +4,6 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 210,
   "NativeCurrency": {
     "Name": "OKB",
     "Symbol": "OKB",

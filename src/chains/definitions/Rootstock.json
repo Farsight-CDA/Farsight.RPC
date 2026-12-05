@@ -4,7 +4,6 @@
   "Finality": "Slow",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 7,
   "NativeCurrency": {
     "Name": "Rootstock Bitcoin",
     "Symbol": "RBTC",

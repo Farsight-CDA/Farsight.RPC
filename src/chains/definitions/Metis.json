@@ -4,7 +4,6 @@
   "Finality": "Slow",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 1100,
   "NativeCurrency": {
     "Name": "Metis",
     "Symbol": "METIS",

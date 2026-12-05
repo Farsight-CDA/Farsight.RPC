@@ -4,7 +4,6 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 120,
   "NativeCurrency": {
     "Name": "Flow",
     "Symbol": "FLOW",

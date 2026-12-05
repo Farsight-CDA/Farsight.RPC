@@ -4,7 +4,6 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 15,
   "NativeCurrency": {
     "Name": "Avalanche",
     "Symbol": "AVAX",

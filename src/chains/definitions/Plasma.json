@@ -4,7 +4,6 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
-  "BlockGasLimitM": 36,
   "NativeCurrency": {
     "Name": "Plasma",
     "Symbol": "XPL",

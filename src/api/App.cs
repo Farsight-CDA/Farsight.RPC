@@ -58,7 +58,6 @@ public static class App
         if(!app.Environment.IsDevelopment())
         {
             app.UseExceptionHandler();
-            app.UseHsts();
         }
 
         app.UseForwardedHeaders();

@@ -4,7 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="EtherSharp" Version="1.0.5-private.566.1" />
-    <PackageVersion Include="Farsight.Common" Version="1.4.0-private.48.1" />
+    <PackageVersion Include="Farsight.Common" Version="1.4.0" />
     <PackageVersion Include="Farsight.Common.Hosting" Version="0.1.0-private.48.1" />
     <PackageVersion Include="FastEndpoints" Version="9.0.0" />
     <PackageVersion Include="FastEndpoints.Security" Version="9.0.0" />

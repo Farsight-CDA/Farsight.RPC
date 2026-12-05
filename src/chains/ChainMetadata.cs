@@ -11,6 +11,7 @@ namespace Farsight.Chains;
 /// <param name="SupportsPriorityFees">Whether the chain supports priority fees.</param>
 /// <param name="SupportsGasRefunds">Whether the chain supports gas refunds.</param>
 /// <param name="BlockGasLimitM">The block gas limit in millions.</param>
+/// <param name="EthCallGasLimitM">Optional <c>eth_call</c> gas limit in millions for chains whose RPCs default to less gas than they accept.</param>
 /// <param name="NativeCurrency">The native currency of the chain.</param>
 /// <param name="FlashCallerAddress">The address authorized for flash loan calls.</param>
 /// <param name="StablecoinAddresses">Addresses of trusted stablecoins on the chain.</param>
@@ -23,6 +24,7 @@ public sealed record ChainMetadata(
     bool SupportsPriorityFees,
     bool SupportsGasRefunds,
     ulong BlockGasLimitM,
+    ulong? EthCallGasLimitM,
 
     NativeCurrency NativeCurrency,
 

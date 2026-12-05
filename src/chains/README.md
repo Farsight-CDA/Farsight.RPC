@@ -27,6 +27,7 @@ Each `ChainMetadata` record contains:
 | `SupportsPriorityFees` | `bool` | Whether priority fees are supported |
 | `SupportsGasRefunds` | `bool` | Whether gas refunds are supported |
 | `BlockGasLimitM` | `ulong` | Block gas limit (in millions) |
+| `EthCallGasLimitM` | `ulong?` | Optional `eth_call` gas limit (in millions) for chains whose RPCs default to less gas than they accept |
 | `NativeCurrency` | `NativeCurrency` | Native currency info (name, symbol, decimals, Pyth feed ID) |
 | `FlashCallerAddress` | `Address` | Flash caller contract address |
 | `StablecoinAddresses` | `ReadOnlyMemory<Address>` | Stablecoin contract addresses |

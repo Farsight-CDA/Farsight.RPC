@@ -3,9 +3,12 @@ using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Rpc.Sdk.Client;
 using Farsight.Rpc.Types.Evm;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using static Farsight.Rpc.Sdk.Client.IFarsightRpcClient;
 
 namespace Farsight.Rpc.Sdk.Evm;
@@ -20,21 +23,27 @@ internal sealed class ApiKeyEvmRpcs(GetRpcsResult.Success rpcs) : IDisposable
 
     private readonly EvmRpcErrorClassifier _classifier = new EvmRpcErrorClassifier(rpcs.ErrorGroups);
 
-    public FallbackRpcEndpoints CreateEndpoints(ChainMetadata chain, string tag, TimeSpan requestTimeout, IServiceProvider serviceProvider)
+    public FallbackRpcEndpoints CreateEndpoints(ChainMetadata chain, string tag, EvmRpcResiliencyOptions resiliencyOptions, IServiceProvider serviceProvider)
     {
         var endpoints = _rpcs.GetValueOrDefault(chain, [])
             .Where(endpoint => endpoint.HasTag(tag))
             .OrderBy(static endpoint => endpoint.Order)
             .Select(endpoint => new FallbackRpcEndpoint(
                 endpoint,
-                CreateTransport(endpoint, tag, requestTimeout, serviceProvider),
+                CreateTransport(endpoint, tag, resiliencyOptions.RequestTimeout, serviceProvider),
                 _rateLimiters[endpoint.Provider.Id]
             ))
             .ToImmutableArray();
 
         return endpoints.IsEmpty
             ? throw new InvalidOperationException($"No RPC endpoint of {chain.Name} carries the tag '{tag}'.")
-            : new FallbackRpcEndpoints(endpoints, _classifier);
+            : new FallbackRpcEndpoints(endpoints, new EvmRpcRetryPolicy(
+                chain.Name,
+                _classifier,
+                resiliencyOptions,
+                serviceProvider.GetService<ILoggerFactory>()?.CreateLogger<FallbackEvmRpcTransport>(),
+                serviceProvider.GetService<IMeterFactory>()
+            ));
     }
 
     public void Dispose()

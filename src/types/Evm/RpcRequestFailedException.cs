@@ -1,7 +1,9 @@
+using EtherSharp.Common.Exceptions;
+
 namespace Farsight.Rpc.Types.Evm;
 
 /// <summary>
-/// Thrown when the resiliency middleware gives up on an RPC request.
+/// Thrown when the resiliency middleware or the Farsight RPC transport gives up on an RPC request.
 /// </summary>
 /// <param name="outcome">How the request failed, used in the exception message.</param>
 /// <param name="chain">The chain the request was sent to.</param>
@@ -10,7 +12,7 @@ namespace Farsight.Rpc.Types.Evm;
 /// <param name="elapsed">The time spent on all attempts and retry delays.</param>
 /// <param name="reason">The error message or timeout description of the last attempt.</param>
 public closed class RpcRequestFailedException(string outcome, string chain, string method, int attempts, TimeSpan elapsed, string reason)
-    : Exception($"RPC {method} on {chain} {outcome} after {attempts} {(attempts == 1 ? "attempt" : "attempts")} ({elapsed.TotalSeconds:0.###}s): {reason}")
+    : RpcTransportException($"RPC {method} on {chain} {outcome} after {attempts} {(attempts == 1 ? "attempt" : "attempts")} ({elapsed.TotalSeconds:0.###}s): {reason}")
 {
     /// <summary>
     /// The JSON-RPC method of the failed request, for example <c>eth_getLogs</c>.

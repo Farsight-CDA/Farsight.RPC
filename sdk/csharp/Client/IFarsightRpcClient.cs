@@ -156,6 +156,6 @@ public partial interface IFarsightRpcClient
     /// <param name="chain">The chain whose RPC endpoints the transport uses.</param>
     /// <param name="tag">The tag that selects the RPC endpoints.</param>
     /// <param name="serviceProvider">The service provider of the EtherSharp client the transport is registered with.</param>
-    /// <returns>A transport that falls back to the next RPC endpoint when one fails.</returns>
+    /// <returns>A transport that retries failed requests on the next RPC endpoint, using <see cref="FarsightRpcOptions.EvmResiliency"/>.</returns>
     public IRPCTransport CreateEvmTransport(string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider);
 }

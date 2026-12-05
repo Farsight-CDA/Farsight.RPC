@@ -7,8 +7,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Farsight.Rpc.Sdk.Evm;
 
-// Sends every request once, to the first available endpoint. Retries are left to EvmRpcResiliencyMiddleware,
-// whose next attempt goes to the next endpoint because the failure marked this one unavailable.
+// Sends each attempt to the first available endpoint and retries failures the classifier marks as retryable.
+// A failed endpoint is taken out of rotation, so the next attempt goes to the next endpoint.
 internal sealed class FallbackEvmRpcTransport(
     Func<CancellationToken, Task<FallbackRpcEndpoints>> loadEndpoints,
     TimeSpan requestTimeout,
@@ -24,10 +24,13 @@ internal sealed class FallbackEvmRpcTransport(
     private readonly string _chain = chain;
     private readonly string _tag = tag;
     private readonly ILogger? _logger = loggerFactory?.CreateLogger<FallbackEvmRpcTransport>();
-    private FallbackRpcEndpoints? _endpoints;
+    private bool _isInitialized;
 
     private FallbackRpcEndpoints Endpoints
-        => _endpoints ?? throw new InvalidOperationException("The transport is not initialized.");
+    {
+        get => field ?? throw new InvalidOperationException("The transport is not initialized.");
+        set;
+    }
 
     public bool SupportsSubscriptions => Endpoints.Subscription is not null;
 
@@ -40,8 +43,13 @@ internal sealed class FallbackEvmRpcTransport(
     // Subscribing fails until the subscription endpoint is connected, just as it does while that endpoint reconnects.
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        _endpoints ??= await LoadEndpointsAsync(cancellationToken);
-        var initializations = _endpoints.All.Select(static endpoint => endpoint.InitializeAsync()).ToArray();
+        if(!_isInitialized)
+        {
+            Endpoints = await LoadEndpointsAsync(cancellationToken);
+            _isInitialized = true;
+        }
+
+        var initializations = Endpoints.All.Select(static endpoint => endpoint.InitializeAsync()).ToArray();
 
         await foreach(var initialization in Task.WhenEach(initializations).WithCancellation(cancellationToken))
         {
@@ -139,7 +147,12 @@ internal sealed class FallbackEvmRpcTransport(
 
     public async ValueTask DisposeAsync()
     {
-        foreach(var endpoint in _endpoints?.All ?? [])
+        if(!_isInitialized)
+        {
+            return;
+        }
+
+        foreach(var endpoint in Endpoints.All)
         {
             await endpoint.DisposeAsync();
         }
@@ -166,57 +179,43 @@ internal sealed class FallbackEvmRpcTransport(
     )
     {
         var endpoints = Endpoints;
-        var endpoint = context.Method switch
+        FallbackRpcEndpoint? endpoint = null;
+
+        return endpoints.RetryPolicy.ExecuteAsync(
+            context.Method,
+            ct =>
+            {
+                endpoint = SelectEndpoint(endpoints, context.Method);
+                // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint
+                return endpoint.RateLimiter.HandleAsync(
+                    context,
+                    async rateLimitedCt =>
+                    {
+                        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(rateLimitedCt);
+                        timeoutCts.CancelAfter(_requestTimeout);
+                        return await send(endpoint.Transport, context, args, timeoutCts.Token);
+                    },
+                    ct
+                );
+            },
+            failure =>
+            {
+                if(endpoint is not null && IsEndpointFailure(failure))
+                {
+                    TakeOutOfRotation(endpoint, context.Method, failure);
+                }
+            },
+            cancellationToken
+        );
+    }
+
+    private static FallbackRpcEndpoint SelectEndpoint(FallbackRpcEndpoints endpoints, string method)
+        => method switch
         {
             "eth_subscribe" or "eth_unsubscribe" when endpoints.Subscription is not null => endpoints.Subscription,
             // With every endpoint unavailable the first one is tried anyway, instead of failing without a request
             _ => endpoints.All.FirstOrDefault(static candidate => candidate.IsAvailable) ?? endpoints.All[0],
         };
-        return endpoint.RateLimiter.HandleAsync(
-            context,
-            ct => SendToEndpointAsync(endpoint, endpoints.Classifier, context, args, send, ct),
-            cancellationToken
-        );
-    }
-
-    // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint.
-    // It is needed because the middleware's attempt timeout reaches the transport as a plain cancellation.
-    private async Task<RpcResult<TResult>> SendToEndpointAsync<TArgs, TResult>(
-        FallbackRpcEndpoint endpoint,
-        EvmRpcErrorClassifier classifier,
-        RpcRequestContext context,
-        TArgs args,
-        Func<IRPCTransport, RpcRequestContext, TArgs, CancellationToken, Task<RpcResult<TResult>>> send,
-        CancellationToken cancellationToken
-    )
-    {
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(_requestTimeout);
-
-        try
-        {
-            var result = await send(endpoint.Transport, context, args, timeoutCts.Token);
-            if(result is RpcResult<TResult>.Error error
-                && classifier.Classify(error) is { } failure
-                && IsEndpointFailure(failure))
-            {
-                TakeOutOfRotation(endpoint, context.Method, failure);
-            }
-
-            return result;
-        }
-        catch(OperationCanceledException) when(timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            var timeout = new TimeoutException($"No response within {_requestTimeout.TotalSeconds:0.###}s");
-            TakeOutOfRotation(endpoint, context.Method, new RpcFailure(RpcFailureKind.Timeout, timeout.Message));
-            throw timeout;
-        }
-        catch(Exception ex) when(classifier.Classify(ex) is { } failure && IsEndpointFailure(failure))
-        {
-            TakeOutOfRotation(endpoint, context.Method, failure);
-            throw;
-        }
-    }
 
     // Hard overwhelms mean the request is too large, which another endpoint would not fix
     private static bool IsEndpointFailure(RpcFailure failure)

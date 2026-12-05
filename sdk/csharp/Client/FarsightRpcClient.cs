@@ -2,6 +2,7 @@ using EtherSharp.RPC.Transport;
 using Farsight.Chains;
 using Farsight.Rpc.Sdk.Evm;
 using Farsight.Rpc.Types;
+using Farsight.Rpc.Types.Evm;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Collections.Immutable;
@@ -13,13 +14,11 @@ namespace Farsight.Rpc.Sdk.Client;
 
 public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
 {
-    // Per request and endpoint. Just below the resiliency middleware's default attempt timeout of 60 s,
-    // so a hanging endpoint is taken out of rotation before the middleware retries.
-    private static readonly TimeSpan _evmRequestTimeout = TimeSpan.FromSeconds(55);
     private static readonly TimeSpan _evmEndpointCooldown = TimeSpan.FromSeconds(30);
 
     private readonly IHttpClientFactory? _httpClientFactory;
     private readonly HttpClient? _httpClient;
+    private readonly EvmRpcResiliencyOptions _resiliencyOptions;
 
     // Loaded once per API key and shared by all of its EVM transports
     private readonly Lock _evmRpcsLock = new Lock();
@@ -27,16 +26,19 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
     private readonly CancellationTokenSource _disposeCts = new CancellationTokenSource();
     private bool _isDisposed;
 
-    internal FarsightRpcClient(IHttpClientFactory httpClientFactory)
+    internal FarsightRpcClient(IHttpClientFactory httpClientFactory, FarsightRpcOptions options)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
+        ArgumentNullException.ThrowIfNull(options);
         _httpClientFactory = httpClientFactory;
+        _resiliencyOptions = options.EvmResiliency;
     }
 
     public FarsightRpcClient(FarsightRpcOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         _httpClient = new HttpClient();
+        _resiliencyOptions = options.EvmResiliency;
         ConfigureClient(_httpClient, options);
     }
 
@@ -156,8 +158,8 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         ArgumentNullException.ThrowIfNull(serviceProvider);
 
         return new FallbackEvmRpcTransport(
-            async ct => (await GetEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _evmRequestTimeout, serviceProvider),
-            _evmRequestTimeout,
+            async ct => (await GetEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _resiliencyOptions, serviceProvider),
+            _resiliencyOptions.RequestTimeout,
             _evmEndpointCooldown,
             chain.Name,
             tag,

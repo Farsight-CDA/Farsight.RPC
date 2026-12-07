@@ -14,4 +14,5 @@ public enum RpcCapability
     CreateAccessList = 9,
     SubscribeNewHeads = 10,
     SubscribeLogs = 11,
+    FeeHistory = 12,
 }

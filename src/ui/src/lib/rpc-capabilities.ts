@@ -8,6 +8,7 @@ export const allRpcCapabilities = [
   "SubscribeNewHeads",
   "SubscribeLogs",
   "GetLogs",
+  "FeeHistory",
   "SendRawTransaction",
   "CreateAccessList",
 ] as const;
@@ -26,7 +27,7 @@ export type RpcCapabilityGroup = {
 
 // A fixed UI grouping so the capability list stays readable once the server reports many more of them.
 export const rpcCapabilityGroups: readonly RpcCapabilityGroup[] = [
-  { name: "History & logs", capabilities: ["Archive", "GetLogs"] },
+  { name: "History & logs", capabilities: ["Archive", "GetLogs", "FeeHistory"] },
   {
     name: "Simulation",
     capabilities: ["StateOverrides", "BlockOverrides", "CreateAccessList"],
@@ -73,6 +74,8 @@ export function formatRpcCapability(capability: string): string {
       return "Block Overrides";
     case "GetLogs":
       return "eth_getLogs";
+    case "FeeHistory":
+      return "eth_feeHistory";
     case "SendRawTransaction":
       return "eth_sendRawTransaction";
     case "CreateAccessList":

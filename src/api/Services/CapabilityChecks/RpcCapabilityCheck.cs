@@ -23,6 +23,7 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
     public static RpcCapabilityCheck StateOverrides { get; } = new StateOverridesCheck();
     public static RpcCapabilityCheck BlockOverrides { get; } = new BlockOverridesCheck();
     public static RpcCapabilityCheck GetLogs { get; } = new GetLogsCheck();
+    public static RpcCapabilityCheck FeeHistory { get; } = new FeeHistoryCheck();
     public static RpcCapabilityCheck SendRawTransaction { get; } = new SendRawTransactionCheck();
     public static RpcCapabilityCheck CreateAccessList { get; } = new CreateAccessListCheck();
     public static RpcCapabilityCheck SubscribeNewHeads { get; } = new SubscribeNewHeadsCheck();
@@ -37,6 +38,7 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
         StateOverrides,
         BlockOverrides,
         GetLogs,
+        FeeHistory,
         SendRawTransaction,
         CreateAccessList,
         SubscribeNewHeads,

@@ -11,7 +11,7 @@ namespace Farsight.Rpc.Api.Services.CapabilityChecks;
 /// </summary>
 public abstract class RpcCapabilityCheck(RpcCapability capability)
 {
-    private static readonly TimeSpan _operationTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _operationTimeout = TimeSpan.FromSeconds(4);
 
     protected static readonly Address _probeAddress = Address.Parse("0x000000000000000000000000000000000000fa57");
     protected static readonly IEtherSigner _probeSigner = EtherHdWallet.Create();

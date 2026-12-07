@@ -28,6 +28,25 @@ public sealed class BlockOverridesCheck() : RpcCapabilityCheck(RpcCapability.Blo
         CancellationToken cancellationToken
     )
     {
+        try
+        {
+            return await WithTimeoutAsync(
+                "Block overrides",
+                ct => CheckBlockOverridesAsync(client, ct),
+                cancellationToken
+            );
+        }
+        catch(TimeoutException ex) when(!cancellationToken.IsCancellationRequested)
+        {
+            return Unsupported(ex.Message);
+        }
+    }
+
+    private static async Task<CapabilityProbeResult> CheckBlockOverridesAsync(
+        IEtherClient client,
+        CancellationToken cancellationToken
+    )
+    {
         var eth = client.AsInternal().Provider.GetRequiredService<IEthRpcModule>();
         try
         {

@@ -12,14 +12,12 @@ public sealed class RpcProviderMatcher(IEnumerable<RpcProvider> providers)
         5
     );
 
-    private readonly (RpcProvider Provider, Regex Regex)[] _patterns = [
-        .. providers
-            .OrderBy(static provider => provider.Order)
-            .ThenBy(static provider => provider.Id)
-            .Select(static provider => (provider, provider.CreateRegex()))
-    ];
+    private readonly (RpcProviderDto Provider, Regex Regex)[] _patterns = [.. providers
+        .OrderBy(static provider => provider.Order)
+        .ThenBy(static provider => provider.Id)
+        .Select(static provider => (new RpcProviderDto(provider.Id, provider.Name, provider.RateLimit), provider.CreateRegex()))];
 
-    public RpcProvider? Resolve(Uri address)
+    public RpcProviderDto Resolve(Uri address)
     {
         string uri = address.AbsoluteUri;
         foreach(var (provider, regex) in _patterns)
@@ -37,6 +35,6 @@ public sealed class RpcProviderMatcher(IEnumerable<RpcProvider> providers)
             }
         }
 
-        return null;
+        return PublicFallback;
     }
 }

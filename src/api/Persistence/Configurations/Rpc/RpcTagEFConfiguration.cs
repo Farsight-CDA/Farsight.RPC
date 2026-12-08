@@ -20,6 +20,15 @@ public sealed class RpcTagEFConfiguration : IEntityTypeConfiguration<RpcTag>
             .UseCollation(AppDbContext.NAME_CASE_INSENSITIVE_COLLATION);
         entity.Property(x => x.Description);
 
+        entity.Property(x => x.ProviderFilterMode)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(RpcTagProviderFilterMode.Any);
+
+        entity.PrimitiveCollection(x => x.ProviderIds)
+            .HasColumnType("uuid[]")
+            .HasDefaultValue(Array.Empty<Guid>());
+
         // The shadow discriminator cannot share its name with the computed RpcTag.Type property.
         entity.HasDiscriminator<string>(TYPE_DISCRIMINATOR)
             .HasValue<RpcTag.Manual>(nameof(RpcTagType.Manual))

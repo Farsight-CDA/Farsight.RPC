@@ -38,6 +38,8 @@ export type RpcTagSelection = "All" | "First";
 
 export type RpcTagConditionMode = "AllOf" | "AnyOf";
 
+export type RpcTagProviderFilterMode = "Any" | "Only" | "Except";
+
 export type RpcTagCondition = {
   mode: RpcTagConditionMode;
   capabilities: string[];
@@ -49,6 +51,8 @@ export type ApplicationRpcTag = {
   description: string;
   type: RpcTagType;
   selection: RpcTagSelection | null;
+  providerFilterMode: RpcTagProviderFilterMode;
+  providerIds: string[];
   // Joined by AND; an empty list matches every RPC.
   conditions: RpcTagCondition[];
 };
@@ -398,28 +402,13 @@ export function ApplicationDataProvider(props: ParentProps) {
                 throw new Error("Failed to load RPCs");
               }
               const data = (await response.json()) as {
-                rpcs: Omit<
-                  ApplicationRpc,
-                  "providerId" | "tagIds" | "invalidTagIds" | "lastProbe"
-                >[];
+                rpcs: ApplicationRpc[];
                 publicRpcs: Omit<PublicRpc, "environmentId">[];
                 publicRpcsStatus: PublicRpcsStatus;
-                providerIdByRpcId: Record<string, string>;
-                tagIdsByRpcId: Record<string, string[]>;
-                invalidTagIdsByRpcId: Record<string, string[]>;
-                lastProbeByRpcId: Record<string, RpcProbeSummary>;
               };
               return {
                 environmentId: environment.id,
-                rpcs: data.rpcs.map((rpc) => ({
-                  ...rpc,
-                  environmentId: environment.id,
-                  applicationId: id,
-                  providerId: data.providerIdByRpcId[rpc.id] ?? null,
-                  tagIds: data.tagIdsByRpcId[rpc.id] ?? [],
-                  invalidTagIds: data.invalidTagIdsByRpcId[rpc.id] ?? [],
-                  lastProbe: data.lastProbeByRpcId[rpc.id] ?? null,
-                })),
+                rpcs: data.rpcs,
                 publicRpcs: data.publicRpcs.map((rpc) => ({
                   ...rpc,
                   environmentId: environment.id,

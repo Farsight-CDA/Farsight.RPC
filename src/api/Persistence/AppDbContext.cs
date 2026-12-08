@@ -1,5 +1,6 @@
 using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
+using Farsight.Rpc.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Immutable;
 
@@ -37,6 +38,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             .CountAsync(tag => tag.ApplicationId == applicationId && tagIds.Contains(tag.Id), ct);
 
         return existingTagCount == tagIds.Length;
+    }
+
+    public async Task<bool> AllProvidersExistAsync(ImmutableArray<Guid> providerIds, CancellationToken ct)
+    {
+        var customProviderIds = providerIds.Remove(RpcProviderMatcher.PublicFallback.Id);
+
+        if(customProviderIds.Length == 0)
+        {
+            return true;
+        }
+
+        int existingCount = await RpcProviders
+            .CountAsync(provider => customProviderIds.Contains(provider.Id), ct);
+
+        return existingCount == customProviderIds.Length;
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

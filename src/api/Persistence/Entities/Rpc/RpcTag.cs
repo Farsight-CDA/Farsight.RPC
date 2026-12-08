@@ -9,6 +9,8 @@ public abstract class RpcTag
     public required Guid ApplicationId { get; init; }
     public required string Name { get; set; }
     public required string Description { get; set; }
+    public required RpcTagProviderFilterMode ProviderFilterMode { get; set; }
+    public required Guid[] ProviderIds { get; set; }
 
     public abstract RpcTagType Type { get; }
 
@@ -18,10 +20,24 @@ public abstract class RpcTag
     //Navigation Property
     public ConsumerApplication? Application { get; private set; }
 
-    public abstract IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<RpcEndpoint> rpcs);
+    public abstract IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<(RpcEndpoint Rpc, Guid ProviderId)> rpcs);
 
-    public bool Matches(RpcEndpoint rpc)
-        => Conditions!.All(condition => condition.Matches(rpc));
+    public bool Matches(RpcEndpoint rpc, Guid providerId)
+        => ProviderFilterMode switch
+        {
+            RpcTagProviderFilterMode.Any => true,
+            RpcTagProviderFilterMode.Only => ProviderIds.Contains(providerId),
+            RpcTagProviderFilterMode.Except => !ProviderIds.Contains(providerId),
+            _ => throw new InvalidOperationException($"Unknown provider filter mode '{ProviderFilterMode}'."),
+        } && Conditions!.All(condition => condition.Matches(rpc));
+
+    public void SetProviderFilter(RpcTagProviderFilterMode mode, IEnumerable<Guid> providerIds)
+    {
+        ProviderFilterMode = mode;
+        ProviderIds = mode == RpcTagProviderFilterMode.Any
+            ? []
+            : [.. providerIds.Distinct().Order()];
+    }
 
     public void ReplaceConditions(IEnumerable<(RpcTagConditionMode Mode, RpcCapability[] Capabilities)> conditions)
     {
@@ -59,11 +75,15 @@ public abstract class RpcTag
         }
 
         // Assigned RPCs that no longer satisfy the tag conditions keep their assignment but do not carry the tag.
-        public IEnumerable<RpcEndpoint> SelectInvalidRpcs(IEnumerable<RpcEndpoint> rpcs)
-            => rpcs.Where(rpc => IsAssigned(rpc) && !Matches(rpc));
+        public IEnumerable<RpcEndpoint> SelectInvalidRpcs(IEnumerable<(RpcEndpoint Rpc, Guid ProviderId)> rpcs)
+            => rpcs
+                .Where(entry => IsAssigned(entry.Rpc) && !Matches(entry.Rpc, entry.ProviderId))
+                .Select(static entry => entry.Rpc);
 
-        public override IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<RpcEndpoint> rpcs)
-            => rpcs.Where(rpc => IsAssigned(rpc) && Matches(rpc));
+        public override IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<(RpcEndpoint Rpc, Guid ProviderId)> rpcs)
+            => rpcs
+                .Where(entry => IsAssigned(entry.Rpc) && Matches(entry.Rpc, entry.ProviderId))
+                .Select(static entry => entry.Rpc);
     }
 
     public sealed class Automatic : RpcTag
@@ -73,9 +93,12 @@ public abstract class RpcTag
 
         public required RpcTagSelection Selection { get; set; }
 
-        public override IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<RpcEndpoint> rpcs)
+        public override IEnumerable<RpcEndpoint> SelectRpcs(IEnumerable<(RpcEndpoint Rpc, Guid ProviderId)> rpcs)
         {
-            var matchingRpcs = rpcs.Where(Matches);
+            var matchingRpcs = rpcs
+                .Where(entry => Matches(entry.Rpc, entry.ProviderId))
+                .Select(static entry => entry.Rpc);
+
             return Selection switch
             {
                 RpcTagSelection.All => matchingRpcs,

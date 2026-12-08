@@ -1,7 +1,5 @@
-using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
-using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Api.Services;
 using Farsight.Rpc.Types;
 using FastEndpoints;
@@ -21,14 +19,25 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
 
     public sealed record ProbeSummary(DateTimeOffset ProbedAt, RpcCapability[] Capabilities, ulong? EthGetLogsLimit);
 
+    public sealed record RpcSummary(
+        Guid Id,
+        Guid ApplicationId,
+        Guid EnvironmentId,
+        string Chain,
+        Uri Address,
+        Guid? ProviderId,
+        RpcCapability[] Capabilities,
+        ulong? EthGetLogsLimit,
+        int Order,
+        Guid[] TagIds,
+        Guid[] InvalidTagIds,
+        ProbeSummary? LastProbe
+    );
+
     public new sealed record Response(
-        RpcEndpoint[] Rpcs,
+        RpcSummary[] Rpcs,
         PublicRpc[] PublicRpcs,
-        PublicRpcsStatus PublicRpcsStatus,
-        Dictionary<Guid, Guid> ProviderIdByRpcId,
-        Dictionary<Guid, Guid[]> TagIdsByRpcId,
-        Dictionary<Guid, Guid[]> InvalidTagIdsByRpcId,
-        Dictionary<Guid, ProbeSummary> LastProbeByRpcId
+        PublicRpcsStatus PublicRpcsStatus
     );
 
     public sealed class Validator : Validator<Request>
@@ -72,21 +81,13 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .AsNoTracking()
             .ToArrayAsync(ct);
 
-        var providerMatcher = new RpcProviderMatcher(providers);
-        var providerIdByRpcId = rpcs
-            .Select(rpc => (rpc.Id, Provider: providerMatcher.Resolve(rpc.Address)))
-            .Where(static entry => entry.Provider is not null)
-            .ToDictionary(static entry => entry.Id, static entry => entry.Provider!.Id);
-
-        var tags = (await dbContext.RpcTags
+        var tags = await dbContext.RpcTags
             .AsNoTracking()
             .IncludeResolutionData()
             .Where(tag => tag.ApplicationId == req.ApplicationId)
-            .ToArrayAsync(ct))
-            .AsImmutable();
+            .ToArrayAsync(ct);
 
-        var tagsByRpcId = RpcTagResolution.ResolveTagsByRpcId(tags, rpcs.AsImmutable());
-        var invalidTagsByRpcId = RpcTagResolution.ResolveInvalidManualTagsByRpcId(tags, rpcs.AsImmutable());
+        var resolvedRpcs = RpcResolution.Resolve(rpcs, providers, tags);
 
         var publicRpcSettings = await dbContext.ApplicationEnvironments
             .AsNoTracking()
@@ -104,19 +105,25 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 .ToArray()
             : [];
 
-        var tagIdsByRpcId = tagsByRpcId.ToDictionary(
-            static rpcTags => rpcTags.Key,
-            static rpcTags => rpcTags.Select(static tag => tag.Id).Order().ToArray());
-        var invalidTagIdsByRpcId = invalidTagsByRpcId.ToDictionary(
-            static rpcTags => rpcTags.Key,
-            static rpcTags => rpcTags.Select(static tag => tag.Id).Order().ToArray());
+        var summaries = resolvedRpcs
+            .Select(static item => new RpcSummary(
+                item.Rpc.Id,
+                item.Rpc.ApplicationId,
+                item.Rpc.EnvironmentId,
+                item.Rpc.Chain,
+                item.Rpc.Address,
+                item.Provider.Id == RpcProviderMatcher.PublicFallback.Id ? null : item.Provider.Id,
+                item.Rpc.Capabilities,
+                item.Rpc.EthGetLogsLimit,
+                item.Rpc.Order,
+                [.. item.Tags.Select(static tag => tag.Id).Order()],
+                [.. item.InvalidManualTags.Select(static tag => tag.Id).Order()],
+                item.Rpc.LastProbe is { } probe
+                    ? new ProbeSummary(probe.ProbedAt, probe.Capabilities, probe.EthGetLogsLimit)
+                    : null
+            ))
+            .ToArray();
 
-        var lastProbeByRpcId = rpcs
-            .Where(static rpc => rpc.LastProbe is not null)
-            .ToDictionary(
-                static rpc => rpc.Id,
-                static rpc => new ProbeSummary(rpc.LastProbe!.ProbedAt, rpc.LastProbe.Capabilities, rpc.LastProbe.EthGetLogsLimit));
-
-        await Send.OkAsync(new Response(rpcs, publicRpcs, publicRpcsState.Status, providerIdByRpcId, tagIdsByRpcId, invalidTagIdsByRpcId, lastProbeByRpcId), ct);
+        await Send.OkAsync(new Response(summaries, publicRpcs, publicRpcsState.Status), ct);
     }
 }

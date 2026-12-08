@@ -15,18 +15,22 @@ import {
   type ApplicationRpcTag,
   type RpcTagCondition,
   type RpcTagConditionMode,
+  type RpcTagProviderFilterMode,
   type RpcTagSelection,
   type RpcTagType,
 } from "../../lib/application-data";
+import type { RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import { validateName } from "../../lib/name-validation";
 import { formatRpcCapability } from "../../lib/rpc-capabilities";
 import {
-  conditionsMatch,
   evaluateChainChecks,
   highestCheckFailureSeverity,
+  PUBLIC_PROVIDER_ID,
   resolveTags,
+  tagMatchesRpc,
 } from "../../lib/rpc-policy";
+import CheckmarkIcon from "../icons/CheckmarkIcon";
 
 const maxDescriptionLength = 500;
 const draftTagId = "draft-tag";
@@ -38,6 +42,7 @@ type TagEditorModalProps = {
   onClose: () => void;
   environment: ApplicationEnvironmentSummary | null;
   environmentRpcs: readonly ApplicationRpc[];
+  providers: readonly RpcProviderSummary[];
   tags: readonly ApplicationRpcTag[];
   checks: readonly ApplicationRpcCheck[];
 };
@@ -59,11 +64,25 @@ export default function TagEditorModal(props: TagEditorModalProps) {
   const [description, setDescription] = createSignal("");
   const [type, setType] = createSignal<RpcTagType>("Automatic");
   const [selection, setSelection] = createSignal<RpcTagSelection>("All");
+  const [providerFilterMode, setProviderFilterMode] =
+    createSignal<RpcTagProviderFilterMode>("Any");
+  const [providerIds, setProviderIds] = createSignal<string[]>([]);
   const [conditions, setConditions] = createSignal<RpcTagCondition[]>([]);
   const [activeIndex, setActiveIndex] = createSignal<number | null>(null);
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [confirmDelete, setConfirmDelete] = createSignal(false);
+
+  const providerOptions = createMemo(() => [
+    ...[...props.providers]
+      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+      .map((provider) => ({
+        id: provider.id,
+        name: provider.name,
+        isFallback: false,
+      })),
+    { id: PUBLIC_PROVIDER_ID, name: "Public", isFallback: true },
+  ]);
 
   createEffect(
     on(
@@ -75,6 +94,8 @@ export default function TagEditorModal(props: TagEditorModalProps) {
         setDescription(tag?.description ?? "");
         setType(tag?.type ?? "Automatic");
         setSelection(tag?.selection ?? "All");
+        setProviderFilterMode(tag?.providerFilterMode ?? "Any");
+        setProviderIds([...(tag?.providerIds ?? [])]);
         setConditions(
           tag?.conditions.map((condition) => ({
             mode: condition.mode,
@@ -88,6 +109,15 @@ export default function TagEditorModal(props: TagEditorModalProps) {
       },
     ),
   );
+
+  const toggleProvider = (providerId: string) => {
+    setProviderIds((current) =>
+      current.includes(providerId)
+        ? current.filter((id) => id !== providerId)
+        : [...current, providerId],
+    );
+    setError(null);
+  };
 
   const close = () => {
     if (!saving()) props.onClose();
@@ -119,6 +149,8 @@ export default function TagEditorModal(props: TagEditorModalProps) {
     description: description(),
     type: type(),
     selection: type() === "Automatic" ? selection() : null,
+    providerFilterMode: providerFilterMode(),
+    providerIds: providerFilterMode() === "Any" ? [] : providerIds(),
     conditions: conditions().filter((condition) => condition.capabilities.length > 0),
   }));
 
@@ -136,9 +168,7 @@ export default function TagEditorModal(props: TagEditorModalProps) {
     return {
       tagged: resolved.filter((rpc) => rpc.tagIds.includes(draft.id)).length,
       stale: resolved.filter((rpc) => rpc.invalidTagIds.includes(draft.id)).length,
-      qualifying: props.environmentRpcs.filter((rpc) =>
-        conditionsMatch(draft.conditions, rpc.capabilities),
-      ).length,
+      qualifying: props.environmentRpcs.filter((rpc) => tagMatchesRpc(draft, rpc)).length,
       chains: chains.map((chain) => {
         const chainRpcs = resolved
           .filter((rpc) => rpc.chain === chain)
@@ -168,6 +198,9 @@ export default function TagEditorModal(props: TagEditorModalProps) {
       (description().length > maxDescriptionLength
         ? `Description must not exceed ${maxDescriptionLength} characters.`
         : null) ??
+      (providerFilterMode() !== "Any" && providerIds().length === 0
+        ? "Select at least one provider for this provider filter."
+        : null) ??
       (conditions().some((condition) => condition.capabilities.length === 0)
         ? "Every condition needs at least one capability. Remove empty ones."
         : null);
@@ -181,6 +214,8 @@ export default function TagEditorModal(props: TagEditorModalProps) {
       name: name(),
       description: description(),
       selection: type() === "Automatic" ? selection() : null,
+      providerFilterMode: providerFilterMode(),
+      providerIds: providerFilterMode() === "Any" ? [] : providerIds(),
       conditions: conditions(),
     };
 
@@ -360,6 +395,102 @@ export default function TagEditorModal(props: TagEditorModalProps) {
                     </button>
                   )}
                 </For>
+              </div>
+            </Show>
+          </div>
+
+          <div>
+            <p class="mb-2 text-[0.65rem] font-bold uppercase tracking-widest text-b-ink/60">
+              Providers{" "}
+              <span class="text-b-ink/30">
+                ·{" "}
+                {providerFilterMode() === "Any"
+                  ? "any provider qualifies"
+                  : providerFilterMode() === "Only"
+                    ? "only RPCs from the selected providers qualify"
+                    : "RPCs from the selected providers are excluded"}
+              </span>
+            </p>
+            <div class="flex gap-1.5" role="radiogroup" aria-label="Provider filter">
+              <For
+                each={[
+                  ["Any", "Any provider"],
+                  ["Only", "Only selected"],
+                  ["Except", "Except selected"],
+                ] as const}
+              >
+                {([value, text]) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={providerFilterMode() === value}
+                    onClick={() => {
+                      setProviderFilterMode(value);
+                      setError(null);
+                    }}
+                    disabled={saving()}
+                    class={segment(providerFilterMode() === value)}
+                  >
+                    {text}
+                  </button>
+                )}
+              </For>
+            </div>
+            <Show when={providerFilterMode() !== "Any"}>
+              <div
+                class={`mt-2 border bg-b-paper/40 p-3 ${
+                  providerIds().length === 0
+                    ? "border-dashed border-amber-500/40"
+                    : "border-b-border"
+                }`}
+              >
+                <div class="flex flex-wrap gap-1.5">
+                  <For each={providerOptions()}>
+                    {(option) => {
+                      const selected = () => providerIds().includes(option.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => toggleProvider(option.id)}
+                          disabled={saving()}
+                          aria-pressed={selected()}
+                          class={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
+                            selected()
+                              ? providerFilterMode() === "Except"
+                                ? "border-amber-500/50 bg-amber-500/15 text-amber-200"
+                                : "border-b-accent/50 bg-b-accent/15 text-b-ink"
+                              : "border-b-border bg-b-paper text-b-ink/50 hover:border-b-border-hover hover:text-b-ink"
+                          }`}
+                        >
+                          <span
+                            class={`flex size-3.5 items-center justify-center border ${
+                              selected()
+                                ? providerFilterMode() === "Except"
+                                  ? "border-amber-400 bg-amber-500/30 text-amber-200"
+                                  : "border-b-accent bg-b-accent/30 text-b-ink"
+                                : "border-b-border bg-b-field"
+                            }`}
+                          >
+                            <Show when={selected()}>
+                              <CheckmarkIcon class="size-2.5" />
+                            </Show>
+                          </span>
+                          <span>{option.name}</span>
+                          <Show when={option.isFallback}>
+                            <span class="text-[0.55rem] font-bold uppercase tracking-wider text-b-ink/40">
+                              fallback
+                            </span>
+                          </Show>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+                <Show when={providerIds().length === 0}>
+                  <p class="mt-2 text-[0.65rem] font-bold uppercase tracking-wider text-amber-300/80">
+                    Select at least one provider
+                  </p>
+                </Show>
               </div>
             </Show>
           </div>

@@ -5,7 +5,6 @@ namespace Farsight.Rpc.Types;
 
 [JsonSourceGenerationOptions(
     GenerationMode = JsonSourceGenerationMode.Metadata,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNameCaseInsensitive = true,
     UseStringEnumConverter = true,
     Converters = [typeof(HexStringByteArrayConverter)]

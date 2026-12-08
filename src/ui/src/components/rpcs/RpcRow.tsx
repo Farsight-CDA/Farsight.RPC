@@ -297,7 +297,7 @@ export default function RpcRow(props: RpcRowProps) {
                 tag={tag}
                 invalid
                 title={`Assigned, but not applied: ${
-                  describeUnmetConditions(tag.conditions, props.rpc.capabilities) ?? "conditions fail"
+                  describeUnmetConditions(tag, props.rpc, props.providers) ?? "conditions fail"
                 }`}
               />
             )}
@@ -315,6 +315,7 @@ export default function RpcRow(props: RpcRowProps) {
         onClose={() => setTagsOpen(false)}
         anchor={tagsCell}
         rpc={props.rpc}
+        providers={props.providers}
         tags={props.tags}
         policyHref={props.policyHref}
       />

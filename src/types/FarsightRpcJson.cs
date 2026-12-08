@@ -8,7 +8,6 @@ public static class FarsightRpcJson
 {
     public static JsonSerializerOptions ConfigureJsonConverters(JsonSerializerOptions options)
     {
-        options.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         options.PropertyNameCaseInsensitive = true;
         options.Converters.Add(new JsonStringEnumConverter<RpcCapability>());
         options.Converters.Add(new JsonStringEnumConverter<RpcErrorAction>());
@@ -16,6 +15,7 @@ public static class FarsightRpcJson
         options.Converters.Add(new JsonStringEnumConverter<RpcTagType>());
         options.Converters.Add(new JsonStringEnumConverter<RpcTagSelection>());
         options.Converters.Add(new JsonStringEnumConverter<RpcTagConditionMode>());
+        options.Converters.Add(new JsonStringEnumConverter<RpcTagProviderFilterMode>());
         options.Converters.Add(new JsonStringEnumConverter<PublicRpcsStatus>());
         options.Converters.Add(HexStringByteArrayConverter.Instance);
         return options;

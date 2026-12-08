@@ -243,6 +243,19 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .UseCollation("name_case_insensitive");
 
+                    b.Property<string>("ProviderFilterMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Any");
+
+                    b.PrimitiveCollection<Guid[]>("ProviderIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasDefaultValue(new Guid[0]);
+
                     b.Property<string>("TypeDiscriminator")
                         .IsRequired()
                         .HasMaxLength(20)

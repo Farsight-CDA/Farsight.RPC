@@ -173,7 +173,7 @@ export default function ApplicationProvidersPage() {
           await readErrorMessage(
             response,
             "Failed to delete RPC provider",
-            "An RPC provider with this name already exists.",
+            "Provider is still referenced by one or more tags.",
           ),
         );
       }

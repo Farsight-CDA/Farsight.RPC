@@ -41,10 +41,8 @@ public sealed class GET(AppDbContext dbContext) : EndpointWithoutRequest<GET.Rpc
 
         foreach(var address in rpcAddresses)
         {
-            if(matcher.Resolve(address) is { } matched)
-            {
-                rpcCounts[matched.Id] = rpcCounts.GetValueOrDefault(matched.Id) + 1;
-            }
+            var matched = matcher.Resolve(address);
+            rpcCounts[matched.Id] = rpcCounts.GetValueOrDefault(matched.Id) + 1;
         }
 
         var summaries = providers

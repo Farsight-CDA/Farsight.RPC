@@ -8,6 +8,6 @@ public sealed record RpcProbeResult(
     DateTimeOffset LatestBlockTime,
     RpcCompatibilityReport Compatibility,
     RpcCapability[] Capabilities,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ulong? EthGetLogsLimit,
+    ulong? EthGetLogsLimit,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RpcCapabilityError[]? Errors
 );

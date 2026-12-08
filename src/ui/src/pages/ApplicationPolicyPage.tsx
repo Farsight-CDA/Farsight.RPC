@@ -13,14 +13,17 @@ import {
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
 } from "../lib/application-data";
+import { useReferenceData } from "../lib/reference-data";
 import { useEnvironment } from "../lib/environment-context";
 import { compareChecksBySeverity, evaluateChainChecks } from "../lib/rpc-policy";
 
 export default function ApplicationPolicyPage() {
   const params = useParams();
+  const referenceData = useReferenceData();
   const applicationData = useApplicationData();
   const environment = useEnvironment();
 
+  const providers = referenceData.rpcProviders.data;
   const tags = applicationData.tags.data;
   const checks = applicationData.checks.data;
   const state = applicationData.tags.state;
@@ -151,7 +154,12 @@ export default function ApplicationPolicyPage() {
                       {describeKind(tag)}
                     </span>
                     <span class="min-w-0">
-                      <TagConditionsSummary conditions={tag.conditions} />
+                      <TagConditionsSummary
+                        providerFilterMode={tag.providerFilterMode}
+                        providerIds={tag.providerIds}
+                        providers={providers()}
+                        conditions={tag.conditions}
+                      />
                       <Show when={tag.description}>
                         <span class="mt-0.5 block truncate text-[0.65rem] text-b-ink/35">
                           {tag.description}
@@ -252,6 +260,7 @@ export default function ApplicationPolicyPage() {
         onClose={() => setTagEditorOpen(false)}
         environment={selectedEnvironment()}
         environmentRpcs={environmentRpcs()}
+        providers={providers()}
         tags={tags()}
         checks={checks()}
       />

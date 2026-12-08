@@ -1,6 +1,5 @@
 using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Types;
-using System.Text.Json.Serialization;
 
 namespace Farsight.Rpc.Api.Persistence.Entities.Rpc;
 
@@ -18,15 +17,12 @@ public sealed class RpcEndpoint
 
     public required Guid ApplicationId { get; init; }
     //Navigation Property
-    [JsonIgnore]
     public ConsumerApplication? Application { get; private set; } = null;
 
     //Navigation Property
-    [JsonIgnore]
     public ApplicationEnvironment? Environment { get; private set; } = null;
 
     //Navigation Property
-    [JsonIgnore]
     public RpcProbe? LastProbe { get; private set; } = null;
 
     public void RecordProbe(IEnumerable<RpcCapability> capabilities, ulong? ethGetLogsLimit)

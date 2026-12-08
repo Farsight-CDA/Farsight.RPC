@@ -18,6 +18,8 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         string? Name,
         string? Description,
         RpcTagSelection? Selection,
+        RpcTagProviderFilterMode? ProviderFilterMode,
+        Guid[]? ProviderIds,
         TagConditionRequest[]? Conditions
     );
 
@@ -38,6 +40,21 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
                 () => RuleFor(x => x.Selection!.Value)
                     .IsInEnum()
                     .WithMessage("Selection is invalid."));
+
+            When(
+                x => x.ProviderFilterMode is not null,
+                () => RuleFor(x => x.ProviderFilterMode!.Value)
+                    .IsInEnum()
+                    .WithMessage("Provider filter mode is invalid."));
+
+            When(
+                x => x.ProviderIds is not null,
+                () => RuleFor(x => x.ProviderIds!)
+                    .Cascade(CascadeMode.Stop)
+                    .Must(static ids => ids.All(id => id != Guid.Empty))
+                    .WithMessage("Provider IDs must not contain empty GUIDs.")
+                    .Must(static ids => ids.Distinct().Count() == ids.Length)
+                    .WithMessage("Provider IDs must not contain duplicates."));
 
             When(
                 x => x.Conditions is not null,
@@ -83,6 +100,31 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             }
 
             automaticTag.Selection = selection;
+        }
+
+        if(req.ProviderFilterMode is not null || req.ProviderIds is not null)
+        {
+            var nextMode = req.ProviderFilterMode ?? tag.ProviderFilterMode;
+            var nextProviderIds = nextMode == RpcTagProviderFilterMode.Any
+                ? (req.ProviderIds ?? [])
+                : (req.ProviderIds ?? tag.ProviderIds);
+
+            if(nextMode == RpcTagProviderFilterMode.Any && nextProviderIds.Length > 0)
+            {
+                ThrowError("Provider IDs must be empty when provider filter mode is Any.");
+            }
+
+            if(nextMode != RpcTagProviderFilterMode.Any && nextProviderIds.Length == 0)
+            {
+                ThrowError("Select at least one provider for this provider filter.");
+            }
+
+            if(nextProviderIds.Length > 0 && !await dbContext.AllProvidersExistAsync([.. nextProviderIds], ct))
+            {
+                ThrowError("One or more RPC providers were not found.", 404);
+            }
+
+            tag.SetProviderFilter(nextMode, nextProviderIds);
         }
 
         if(req.Conditions is not null)

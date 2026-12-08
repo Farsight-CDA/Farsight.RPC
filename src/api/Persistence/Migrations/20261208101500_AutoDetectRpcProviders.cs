@@ -48,7 +48,7 @@ public sealed class AutoDetectRpcProviders : Migration
                 FROM "RpcProviders"
             )
             UPDATE "RpcProviders" AS provider
-            SET "AddressPattern" = regexp_replace(provider."Name", '([.^$*+?()\[\]{}\\|])', '\\\1', 'g'),
+            SET "AddressPattern" = regexp_replace(provider."Name" COLLATE "C", '([.^$*+?()\[\]{}\\|])', '\\\1', 'g'),
                 "Order" = ordered."RowOrder"
             FROM ordered
             WHERE provider."Id" = ordered."Id";

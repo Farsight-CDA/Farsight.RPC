@@ -10,6 +10,7 @@ import {
   type ApplicationRpc,
   type ApplicationRpcTag,
 } from "../../lib/application-data";
+import type { RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import { describeUnmetConditions, isManuallyAssigned } from "../../lib/rpc-policy";
 
@@ -18,6 +19,7 @@ type ManualTagsPopoverProps = {
   onClose: () => void;
   anchor: HTMLElement | undefined;
   rpc: ApplicationRpc;
+  providers: readonly RpcProviderSummary[];
   tags: readonly ApplicationRpcTag[];
   policyHref: string;
 };
@@ -105,7 +107,7 @@ export default function ManualTagsPopover(props: ManualTagsPopoverProps) {
               const assigned = () => isManuallyAssigned(props.rpc, tag.id);
               const stale = () => props.rpc.invalidTagIds.includes(tag.id);
               const unmet = () =>
-                describeUnmetConditions(tag.conditions, props.rpc.capabilities);
+                describeUnmetConditions(tag, props.rpc, props.providers);
               const disabled = () =>
                 busyTagId() !== null || (!assigned() && unmet() !== null);
               return (

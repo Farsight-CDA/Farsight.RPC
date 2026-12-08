@@ -4,9 +4,22 @@ import type {
   ApplicationRpcTag,
   RpcCheckSeverity,
   RpcTagCondition,
+  RpcTagProviderFilterMode,
 } from "./application-data";
 import type { RpcProviderSummary } from "./reference-data";
 import { formatRpcCapability } from "./rpc-capabilities";
+
+export const PUBLIC_PROVIDER_ID = "00000000-0000-0000-0000-000000000001";
+
+export function providerNameFor(
+  providerId: string | null,
+  providers: readonly RpcProviderSummary[],
+): string {
+  if (providerId === null || providerId === PUBLIC_PROVIDER_ID) {
+    return "Public";
+  }
+  return providers.find((provider) => provider.id === providerId)?.name ?? "Unknown";
+}
 
 // Mirrors the server's RpcProviderMatcher for pre-save previews: providers are checked in
 // priority order against the full normalized URL, falling back to null (Public) when none match.
@@ -36,6 +49,17 @@ export function resolveProvider(
   return null;
 }
 
+export function providerMatches(
+  mode: RpcTagProviderFilterMode,
+  providerIds: readonly string[],
+  rpcProviderId: string | null,
+): boolean {
+  if (mode === "Any") return true;
+  const effectiveId = rpcProviderId ?? PUBLIC_PROVIDER_ID;
+  const included = providerIds.includes(effectiveId);
+  return mode === "Only" ? included : !included;
+}
+
 export function conditionMatches(
   condition: RpcTagCondition,
   capabilities: readonly string[],
@@ -52,24 +76,46 @@ export function conditionsMatch(
   return conditions.every((condition) => conditionMatches(condition, capabilities));
 }
 
-// Same wording as the server's assign error, e.g. "missing Archive; needs one of Debug API, Tracing API".
+export function tagMatchesRpc(
+  tag: Pick<ApplicationRpcTag, "providerFilterMode" | "providerIds" | "conditions">,
+  rpc: Pick<ApplicationRpc, "providerId" | "capabilities">,
+): boolean {
+  return (
+    providerMatches(tag.providerFilterMode, tag.providerIds, rpc.providerId) &&
+    conditionsMatch(tag.conditions, rpc.capabilities)
+  );
+}
+
+// Same wording as the server's assign error, e.g. "provider must be one of RouteMesh Eco; missing Archive".
 export function describeUnmetConditions(
-  conditions: readonly RpcTagCondition[],
-  capabilities: readonly string[],
+  tag: Pick<ApplicationRpcTag, "providerFilterMode" | "providerIds" | "conditions">,
+  rpc: Pick<ApplicationRpc, "providerId" | "capabilities">,
+  providers: readonly RpcProviderSummary[],
 ): string | null {
+  const parts: string[] = [];
+
+  if (!providerMatches(tag.providerFilterMode, tag.providerIds, rpc.providerId)) {
+    if (tag.providerFilterMode === "Only") {
+      const allowed = tag.providerIds.map((id) => providerNameFor(id, providers)).join(", ");
+      parts.push(`provider must be one of ${allowed}`);
+    } else if (tag.providerFilterMode === "Except") {
+      parts.push(`provider ${providerNameFor(rpc.providerId, providers)} is excluded`);
+    }
+  }
+
   const missing = [
     ...new Set(
-      conditions
+      tag.conditions
         .filter((condition) => condition.mode === "AllOf")
         .flatMap((condition) => condition.capabilities)
-        .filter((capability) => !capabilities.includes(capability)),
+        .filter((capability) => !rpc.capabilities.includes(capability)),
     ),
   ];
-  const parts = missing.length > 0
-    ? [`missing ${missing.map(formatRpcCapability).join(", ")}`]
-    : [];
-  for (const condition of conditions) {
-    if (condition.mode === "AnyOf" && !conditionMatches(condition, capabilities)) {
+  if (missing.length > 0) {
+    parts.push(`missing ${missing.map(formatRpcCapability).join(", ")}`);
+  }
+  for (const condition of tag.conditions) {
+    if (condition.mode === "AnyOf" && !conditionMatches(condition, rpc.capabilities)) {
       parts.push(
         `needs one of ${condition.capabilities.map(formatRpcCapability).join(", ")}`,
       );
@@ -82,8 +128,8 @@ export function isManuallyAssigned(rpc: ApplicationRpc, tagId: string): boolean 
   return rpc.tagIds.includes(tagId) || rpc.invalidTagIds.includes(tagId);
 }
 
-// Mirrors the server's RpcTagResolution: manual tags apply to assigned RPCs passing the
-// conditions, automatic tags to every passing RPC or only the highest-priority one per chain.
+// Mirrors the server's RpcResolution: manual tags apply to assigned RPCs passing the
+// provider filter and conditions, automatic tags to every passing RPC or only the highest-priority one per chain.
 // Manual assignments are read from the RPC's current tag ids, so the result stays correct for
 // RPCs whose capabilities were changed locally.
 export function resolveTags(
@@ -94,8 +140,7 @@ export function resolveTags(
   const invalidTagIds = new Map(rpcs.map((rpc) => [rpc.id, [] as string[]]));
 
   for (const tag of tags) {
-    const matches = (rpc: ApplicationRpc) =>
-      conditionsMatch(tag.conditions, rpc.capabilities);
+    const matches = (rpc: ApplicationRpc) => tagMatchesRpc(tag, rpc);
 
     if (tag.type === "Manual") {
       for (const rpc of rpcs) {

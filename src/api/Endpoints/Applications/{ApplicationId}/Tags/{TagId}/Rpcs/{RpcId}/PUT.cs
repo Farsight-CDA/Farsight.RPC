@@ -2,6 +2,7 @@ using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Api.Services;
+using Farsight.Rpc.Types;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,18 +51,36 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             ThrowError("RPC not found.", 404);
         }
 
-        string[] failingConditions = [.. manualTag.Conditions!
-            .Where(condition => !condition.Matches(rpc))
-            .OrderBy(condition => condition.Order)
-            .Select(condition => condition switch
-            {
-                RpcTagCondition.AllOf => $"missing {String.Join(", ", condition.Capabilities.Except(rpc.Capabilities))}",
-                RpcTagCondition.AnyOf => $"needs one of {String.Join(", ", condition.Capabilities)}",
-                _ => throw new InvalidOperationException($"Unknown tag condition mode '{condition.Mode}'."),
-            })];
+        var providers = await dbContext.RpcProviders
+            .AsNoTracking()
+            .ToArrayAsync(ct);
 
-        if(failingConditions.Length > 0)
+        var matchedProvider = new RpcProviderMatcher(providers).Resolve(rpc.Address);
+
+        if(!manualTag.Matches(rpc, matchedProvider.Id))
         {
+            var failingConditions = new List<string>();
+            if(manualTag.ProviderFilterMode == RpcTagProviderFilterMode.Only && !manualTag.ProviderIds.Contains(matchedProvider.Id))
+            {
+                var providerNames = providers.ToDictionary(static provider => provider.Id, static provider => provider.Name);
+                providerNames[RpcProviderMatcher.PublicFallback.Id] = RpcProviderMatcher.PublicFallback.Name;
+                failingConditions.Add($"provider must be one of {String.Join(", ", manualTag.ProviderIds.Select(id => providerNames.GetValueOrDefault(id, "unknown")))}");
+            }
+            else if(manualTag.ProviderFilterMode == RpcTagProviderFilterMode.Except && manualTag.ProviderIds.Contains(matchedProvider.Id))
+            {
+                failingConditions.Add($"provider {matchedProvider.Name} is excluded");
+            }
+
+            failingConditions.AddRange(manualTag.Conditions!
+                .Where(condition => !condition.Matches(rpc))
+                .OrderBy(condition => condition.Order)
+                .Select(condition => condition switch
+                {
+                    RpcTagCondition.AllOf => $"missing {String.Join(", ", condition.Capabilities.Except(rpc.Capabilities))}",
+                    RpcTagCondition.AnyOf => $"needs one of {String.Join(", ", condition.Capabilities)}",
+                    _ => throw new InvalidOperationException($"Unknown tag condition mode '{condition.Mode}'."),
+                }));
+
             ThrowError($"RPC does not satisfy the tag conditions: {String.Join("; ", failingConditions)}.");
         }
 

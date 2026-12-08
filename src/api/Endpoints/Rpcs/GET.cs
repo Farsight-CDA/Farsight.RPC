@@ -1,6 +1,5 @@
 using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
-using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Api.Services;
 using Farsight.Rpc.Types;
 using FastEndpoints;
@@ -49,35 +48,28 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .Select(environment => new { environment.Chains, environment.EnablePublicRpcs })
             .SingleAsync(ct);
 
-        var rpcs = (await dbContext.Rpcs
+        var rpcs = await dbContext.Rpcs
             .AsNoTracking()
             .Where(rpc => rpc.ApplicationId == key.ApplicationId && rpc.EnvironmentId == key.EnvironmentId && environment.Chains.Contains(rpc.Chain))
             .OrderBy(rpc => rpc.Chain)
             .ThenBy(rpc => rpc.Order)
             .ThenBy(rpc => rpc.Id)
-            .ToArrayAsync(ct))
-            .AsImmutable();
-
-        var tags = (await dbContext.RpcTags
-            .AsNoTracking()
-            .IncludeResolutionData()
-            .Where(tag => tag.ApplicationId == key.ApplicationId)
-            .ToArrayAsync(ct))
-            .AsImmutable();
-
-        var tagsByRpcId = RpcTagResolution.ResolveTagsByRpcId(tags, rpcs);
+            .ToArrayAsync(ct);
 
         var allProviders = await dbContext.RpcProviders
             .AsNoTracking()
             .ToArrayAsync(ct);
 
-        var providerMatcher = new RpcProviderMatcher(allProviders);
-        var providersByRpcId = rpcs.ToDictionary(static rpc => rpc.Id, rpc => providerMatcher.Resolve(rpc.Address));
+        var tags = await dbContext.RpcTags
+            .AsNoTracking()
+            .IncludeResolutionData()
+            .Where(tag => tag.ApplicationId == key.ApplicationId)
+            .ToArrayAsync(ct);
 
-        var providers = providersByRpcId.Values
-            .Select(static provider => provider is null
-                ? RpcProviderMatcher.PublicFallback
-                : new RpcProviderDto(provider.Id, provider.Name, provider.RateLimit))
+        var resolvedRpcs = RpcResolution.Resolve(rpcs, allProviders, tags);
+
+        var providers = resolvedRpcs
+            .Select(static item => item.Provider)
             .DistinctBy(static provider => provider.Id)
             .OrderBy(static provider => provider.Name, StringComparer.OrdinalIgnoreCase)
             .ToImmutableArray();
@@ -92,15 +84,11 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
         key.LastUsedAt = DateTimeOffset.UtcNow;
         await dbContext.SaveChangesAsync(ct);
 
-        var responseRpcs = rpcs
-            .GroupBy(rpc => rpc.Chain)
+        var responseRpcs = resolvedRpcs
+            .GroupBy(static item => item.Rpc.Chain)
             .ToDictionary(
-                group => group.Key,
-                group => group.Select(rpc => MapRpc(
-                    rpc,
-                    providersByRpcId[rpc.Id]?.Id ?? RpcProviderMatcher.PublicFallback.Id,
-                    tagsByRpcId[rpc.Id]
-                )).ToImmutableArray()
+                static group => group.Key,
+                static group => group.Select(MapRpc).ToImmutableArray()
             );
 
         var publicRpcsState = environment.EnablePublicRpcs
@@ -125,15 +113,15 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
         ), ct);
     }
 
-    private static RpcEndpointDto MapRpc(RpcEndpoint rpc, Guid providerId, IEnumerable<RpcTag> tags)
+    private static RpcEndpointDto MapRpc(RpcResolution.ResolvedRpc item)
         => new()
         {
-            Id = rpc.Id,
-            Address = rpc.Address,
-            ProviderId = providerId,
-            Capabilities = rpc.Capabilities,
-            EthGetLogsLimit = rpc.EthGetLogsLimit,
-            Order = rpc.Order,
-            Tags = [.. tags.Select(static tag => tag.Name).Order(StringComparer.Ordinal)],
+            Id = item.Rpc.Id,
+            Address = item.Rpc.Address,
+            ProviderId = item.Provider.Id,
+            Capabilities = item.Rpc.Capabilities,
+            EthGetLogsLimit = item.Rpc.EthGetLogsLimit,
+            Order = item.Rpc.Order,
+            Tags = [.. item.Tags.Select(static tag => tag.Name).Order(StringComparer.Ordinal)],
         };
 }

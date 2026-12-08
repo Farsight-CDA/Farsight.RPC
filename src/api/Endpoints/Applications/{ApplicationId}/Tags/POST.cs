@@ -18,6 +18,8 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         string Description,
         RpcTagType Type,
         RpcTagSelection? Selection,
+        RpcTagProviderFilterMode ProviderFilterMode,
+        Guid[] ProviderIds,
         TagConditionRequest[] Conditions
     );
 
@@ -47,6 +49,31 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                     .Null()
                     .WithMessage("Selection is only valid for automatic tags."));
 
+            RuleFor(x => x.ProviderFilterMode)
+                .IsInEnum()
+                .WithMessage("Provider filter mode is invalid.");
+
+            RuleFor(x => x.ProviderIds)
+                .Cascade(CascadeMode.Stop)
+                .NotNull()
+                .WithMessage("Provider IDs are required.")
+                .Must(static ids => ids.All(id => id != Guid.Empty))
+                .WithMessage("Provider IDs must not contain empty GUIDs.")
+                .Must(static ids => ids.Distinct().Count() == ids.Length)
+                .WithMessage("Provider IDs must not contain duplicates.");
+
+            When(
+                x => x.ProviderFilterMode == RpcTagProviderFilterMode.Any,
+                () => RuleFor(x => x.ProviderIds)
+                    .Empty()
+                    .WithMessage("Provider IDs must be empty when provider filter mode is Any."));
+
+            When(
+                x => x.ProviderFilterMode is RpcTagProviderFilterMode.Only or RpcTagProviderFilterMode.Except,
+                () => RuleFor(x => x.ProviderIds)
+                    .NotEmpty()
+                    .WithMessage("Select at least one provider for this provider filter."));
+
             RuleFor(x => x.Conditions)
                 .NotNull()
                 .WithMessage("Conditions is required.")
@@ -72,6 +99,13 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("A tag with this name already exists.", 409);
         }
 
+        if(req.ProviderIds.Length > 0 && !await dbContext.AllProvidersExistAsync([.. req.ProviderIds], ct))
+        {
+            ThrowError("One or more RPC providers were not found.", 404);
+        }
+
+        Guid[] providerIds = [.. req.ProviderIds.Order()];
+
         RpcTag tag = req.Type switch
         {
             RpcTagType.Manual => new RpcTag.Manual
@@ -80,6 +114,8 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                 ApplicationId = req.ApplicationId,
                 Name = req.Name,
                 Description = req.Description,
+                ProviderFilterMode = req.ProviderFilterMode,
+                ProviderIds = providerIds,
             },
             RpcTagType.Automatic => new RpcTag.Automatic
             {
@@ -88,6 +124,8 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                 Name = req.Name,
                 Description = req.Description,
                 Selection = req.Selection!.Value,
+                ProviderFilterMode = req.ProviderFilterMode,
+                ProviderIds = providerIds,
             },
             _ => throw new InvalidOperationException($"Unknown tag type '{req.Type}'."),
         };

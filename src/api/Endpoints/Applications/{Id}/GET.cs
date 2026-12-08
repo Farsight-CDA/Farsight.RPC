@@ -34,6 +34,8 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         string Description,
         RpcTagType Type,
         RpcTagSelection? Selection,
+        RpcTagProviderFilterMode ProviderFilterMode,
+        Guid[] ProviderIds,
         TagConditionSummary[] Conditions
     );
 
@@ -109,6 +111,8 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
                 tag.Description,
                 tag.Type,
                 (tag as RpcTag.Automatic)?.Selection,
+                tag.ProviderFilterMode,
+                tag.ProviderIds,
                 [.. tag.Conditions!
                     .OrderBy(condition => condition.Order)
                     .Select(condition => new TagConditionSummary(condition.Mode, condition.Capabilities))]

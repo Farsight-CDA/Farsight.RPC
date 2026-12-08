@@ -44,7 +44,8 @@ public sealed class SendRawTransactionCheck() : RpcCapabilityCheck(RpcCapability
         var transaction = new LegacyTransaction(
             ChainId: client.ChainId,
             Gas: 21_000,
-            Nonce: 1,
+            // A future nonce can be queued before the node checks the sender's balance.
+            Nonce: 0,
             Input: ITxInput.ForEthTransfer(_probeSigner.Address, 1),
             GasPrice: UInt256.Pow(10, 9)
         );

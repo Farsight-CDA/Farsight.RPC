@@ -3,17 +3,18 @@ using Farsight.Rpc.Api.Persistence;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
-namespace Farsight.Rpc.Api.Endpoints.RpcProviders;
+namespace Farsight.Rpc.Api.Endpoints.Applications.Providers;
 
 public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
 {
     public sealed record Request(
-        [property: RouteParam] Guid RpcProviderId
+        [property: RouteParam] Guid ApplicationId,
+        [property: RouteParam] Guid ProviderId
     );
 
     public override void Configure()
     {
-        Delete("/api/RpcProviders/{RpcProviderId}");
+        Delete("/api/Applications/{ApplicationId}/Providers/{ProviderId}");
         Roles(AuthRoles.ADMIN);
     }
 
@@ -22,7 +23,9 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
         await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
 
         int usingTagCount = await dbContext.RpcTags
-            .CountAsync(tag => tag.ProviderIds.Contains(req.RpcProviderId), ct);
+            .CountAsync(tag =>
+                tag.ApplicationId == req.ApplicationId &&
+                tag.ProviderIds.Contains(req.ProviderId), ct);
 
         if(usingTagCount > 0)
         {
@@ -30,7 +33,9 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
         }
 
         int deletedRows = await dbContext.RpcProviders
-            .Where(provider => provider.Id == req.RpcProviderId)
+            .Where(provider =>
+                provider.ApplicationId == req.ApplicationId &&
+                provider.Id == req.ProviderId)
             .ExecuteDeleteAsync(ct);
 
         if(deletedRows == 0)

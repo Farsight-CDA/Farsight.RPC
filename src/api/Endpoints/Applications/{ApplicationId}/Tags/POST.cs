@@ -99,7 +99,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("A tag with this name already exists.", 409);
         }
 
-        if(req.ProviderIds.Length > 0 && !await dbContext.AllProvidersExistAsync([.. req.ProviderIds], ct))
+        if(req.ProviderIds.Length > 0 && !await dbContext.AllProvidersExistAsync(req.ApplicationId, [.. req.ProviderIds], ct))
         {
             ThrowError("One or more RPC providers were not found.", 404);
         }

@@ -26,15 +26,6 @@ type WalletSummary = {
   color: string;
 };
 
-export type RpcProviderSummary = {
-  id: string;
-  name: string;
-  rateLimit: number;
-  addressPattern: string;
-  order: number;
-  rpcCount: number;
-};
-
 export type RpcErrorGroupSummary = {
   id: string;
   name: string;
@@ -45,7 +36,6 @@ export type RpcErrorGroupSummary = {
 export type ReferenceDataSnapshot = {
   applications: ApplicationSummary[];
   wallets: WalletSummary[];
-  rpcProviders: RpcProviderSummary[];
   chains: string[];
   errorGroups: RpcErrorGroupSummary[];
 };
@@ -59,14 +49,12 @@ type ListController<T> = {
 type ReferenceDataContextValue = {
   applications: ListController<ApplicationSummary>;
   wallets: ListController<WalletSummary>;
-  rpcProviders: ListController<RpcProviderSummary>;
   chains: ListController<string>;
   errorGroups: ListController<RpcErrorGroupSummary>;
   isReferenceDataReady: Accessor<boolean>;
   load: (token?: string | null) => Promise<void>;
   refreshApplications: () => Promise<void>;
   refreshWallets: () => Promise<void>;
-  refreshRpcProviders: () => Promise<void>;
   refreshErrorGroups: () => Promise<void>;
   removeApplication: (applicationId: string) => void;
   removeWallet: (walletId: string) => void;
@@ -96,35 +84,28 @@ async function fetchReferenceList<T>(
 export async function preloadReferenceData(
   token: string,
 ): Promise<ReferenceDataSnapshot> {
-  const [applications, wallets, rpcProviders, chains, errorGroups] =
-    await Promise.all([
-      fetchReferenceList<ApplicationSummary>(
-        "/api/Applications",
-        token,
-        "Failed to load applications",
-      ),
-      fetchReferenceList<WalletSummary>(
-        "/api/Wallets",
-        token,
-        "Failed to load wallets",
-      ),
-      fetchReferenceList<RpcProviderSummary>(
-        "/api/RpcProviders",
-        token,
-        "Failed to load RPC providers",
-      ),
-      fetchReferenceList<string>("/api/Chains", token, "Failed to load chains"),
-      fetchReferenceList<RpcErrorGroupSummary>(
-        "/api/RpcErrorGroups",
-        token,
-        "Failed to load error groups",
-      ),
-    ]);
+  const [applications, wallets, chains, errorGroups] = await Promise.all([
+    fetchReferenceList<ApplicationSummary>(
+      "/api/Applications",
+      token,
+      "Failed to load applications",
+    ),
+    fetchReferenceList<WalletSummary>(
+      "/api/Wallets",
+      token,
+      "Failed to load wallets",
+    ),
+    fetchReferenceList<string>("/api/Chains", token, "Failed to load chains"),
+    fetchReferenceList<RpcErrorGroupSummary>(
+      "/api/RpcErrorGroups",
+      token,
+      "Failed to load error groups",
+    ),
+  ]);
 
   return {
     applications,
     wallets,
-    rpcProviders,
     chains,
     errorGroups,
   };
@@ -158,16 +139,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
   );
   const [walletsError, setWalletsError] = createSignal<Error | null>(null);
 
-  const [rpcProviders, setRpcProviders] = createSignal(
-    initialData?.rpcProviders ?? [],
-  );
-  const [rpcProvidersState, setRpcProvidersState] = createSignal<LoadState>(
-    initialData ? "ready" : "idle",
-  );
-  const [rpcProvidersError, setRpcProvidersError] = createSignal<Error | null>(
-    null,
-  );
-
   const [chains, setChains] = createSignal(initialData?.chains ?? []);
   const [chainsState, setChainsState] = createSignal<LoadState>(
     initialData ? "ready" : "idle",
@@ -195,9 +166,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
     setWallets([]);
     setWalletsState("idle");
     setWalletsError(null);
-    setRpcProviders([]);
-    setRpcProvidersState("idle");
-    setRpcProvidersError(null);
     setChains([]);
     setChainsState("idle");
     setChainsError(null);
@@ -225,10 +193,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
       wallets().length > 0 && isRefresh ? "refreshing" : "pending",
     );
     setWalletsError(null);
-    setRpcProvidersState(
-      rpcProviders().length > 0 && isRefresh ? "refreshing" : "pending",
-    );
-    setRpcProvidersError(null);
     setChainsState(chains().length > 0 && isRefresh ? "refreshing" : "pending");
     setChainsError(null);
     setErrorGroupsState(
@@ -241,7 +205,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
       const [
         applicationsResult,
         walletsResult,
-        rpcProvidersResult,
         chainsResult,
         errorGroupsResult,
       ] = await Promise.allSettled([
@@ -254,11 +217,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
           "/api/Wallets",
           token,
           "Failed to load wallets",
-        ),
-        fetchReferenceList<RpcProviderSummary>(
-          "/api/RpcProviders",
-          token,
-          "Failed to load RPC providers",
         ),
         fetchReferenceList<string>(
           "/api/Chains",
@@ -294,18 +252,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
             : new Error("Failed to load wallets"),
         );
         setWalletsState("errored");
-      }
-
-      if (rpcProvidersResult.status === "fulfilled") {
-        setRpcProviders(rpcProvidersResult.value);
-        setRpcProvidersState("ready");
-      } else {
-        setRpcProvidersError(
-          rpcProvidersResult.reason instanceof Error
-            ? rpcProvidersResult.reason
-            : new Error("Failed to load RPC providers"),
-        );
-        setRpcProvidersState("errored");
       }
 
       if (chainsResult.status === "fulfilled") {
@@ -396,35 +342,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
         error instanceof Error ? error : new Error("Failed to load wallets"),
       );
       setWalletsState("errored");
-    }
-  };
-
-  const refreshRpcProviders = async () => {
-    const token = auth.token;
-    if (!token) {
-      clear();
-      return;
-    }
-
-    setRpcProvidersState(rpcProviders().length > 0 ? "refreshing" : "pending");
-    setRpcProvidersError(null);
-
-    try {
-      const next = await fetchReferenceList<RpcProviderSummary>(
-        "/api/RpcProviders",
-        token,
-        "Failed to load RPC providers",
-      );
-      setRpcProviders(next);
-      setRpcProvidersState("ready");
-      setLoadedToken(token);
-    } catch (error) {
-      setRpcProvidersError(
-        error instanceof Error
-          ? error
-          : new Error("Failed to load RPC providers"),
-      );
-      setRpcProvidersState("errored");
     }
   };
 
@@ -540,11 +457,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
       state: walletsState,
       error: walletsError,
     },
-    rpcProviders: {
-      data: rpcProviders,
-      state: rpcProvidersState,
-      error: rpcProvidersError,
-    },
     chains: {
       data: chains,
       state: chainsState,
@@ -559,7 +471,6 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
     load,
     refreshApplications,
     refreshWallets,
-    refreshRpcProviders,
     refreshErrorGroups,
     removeApplication,
     removeWallet,

@@ -17,22 +17,20 @@ import {
   validateName,
 } from "../lib/name-validation";
 import {
-  useReferenceData,
+  useApplicationData,
   type RpcProviderSummary,
-} from "../lib/reference-data";
-import { useApplicationData } from "../lib/application-data";
+} from "../lib/application-data";
 
 const addressPatternHint =
   "Case-insensitive .NET regex matched against the full RPC URL (scheme, host, path, and query).";
 
 export default function ApplicationProvidersPage() {
   const auth = useAuth();
-  const referenceData = useReferenceData();
   const applicationData = useApplicationData();
 
-  const providers = referenceData.rpcProviders.data;
-  const providersState = referenceData.rpcProviders.state;
-  const providersError = referenceData.rpcProviders.error;
+  const providers = applicationData.providers.data;
+  const providersState = applicationData.providers.state;
+  const providersError = applicationData.providers.error;
 
   const sortedProviders = createMemo(() =>
     [...providers()].sort(
@@ -40,7 +38,20 @@ export default function ApplicationProvidersPage() {
     ),
   );
 
-  const unmatchedAppRpcCount = createMemo(
+  const rpcCountByProviderId = createMemo(() => {
+    const counts = new Map<string, number>();
+    for (const rpc of applicationData.rpcs.data()) {
+      if (rpc.providerId !== null) {
+        counts.set(rpc.providerId, (counts.get(rpc.providerId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  });
+
+  const rpcCountFor = (providerId: string) =>
+    rpcCountByProviderId().get(providerId) ?? 0;
+
+  const unmatchedRpcCount = createMemo(
     () => applicationData.rpcs.data().filter((rpc) => rpc.providerId === null).length,
   );
 
@@ -100,17 +111,11 @@ export default function ApplicationProvidersPage() {
     if (!deleteProviderLoading()) setProviderToDelete(null);
   };
 
-  const refreshProvidersAndRpcs = async () => {
-    await Promise.all([
-      referenceData.refreshRpcProviders(),
-      applicationData.refreshRpcs(),
-    ]);
-  };
-
   const handleCreateProvider = async (e: SubmitEvent) => {
     e.preventDefault();
     const token = auth.token;
-    if (!token) return;
+    const applicationId = applicationData.applicationId();
+    if (!token || !applicationId) return;
     setCreateProviderError(null);
     setCreateProviderLoading(true);
     try {
@@ -122,7 +127,7 @@ export default function ApplicationProvidersPage() {
       if (!addressPattern.trim()) {
         throw new Error("URL regex pattern is required.");
       }
-      const response = await fetch("/api/RpcProviders", {
+      const response = await fetch(`/api/Applications/${applicationId}/Providers`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -147,7 +152,7 @@ export default function ApplicationProvidersPage() {
       setNewProviderName("");
       setNewProviderPattern("");
       setNewProviderRateLimit("100");
-      await refreshProvidersAndRpcs();
+      await applicationData.refreshPolicy();
     } catch (err) {
       setCreateProviderError(
         err instanceof Error ? err.message : "Failed to create RPC provider",
@@ -159,15 +164,19 @@ export default function ApplicationProvidersPage() {
 
   const handleDeleteRpcProvider = async () => {
     const token = auth.token;
+    const applicationId = applicationData.applicationId();
     const provider = providerToDelete();
-    if (!token || !provider) return;
+    if (!token || !applicationId || !provider) return;
     setDeleteProviderError(null);
     setDeleteProviderLoading(true);
     try {
-      const response = await fetch(`/api/RpcProviders/${provider.id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await fetch(
+        `/api/Applications/${applicationId}/Providers/${provider.id}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
       if (!response.ok) {
         throw new Error(
           await readErrorMessage(
@@ -181,7 +190,7 @@ export default function ApplicationProvidersPage() {
       if (providerToEdit()?.id === provider.id) {
         closeEditProviderModal();
       }
-      await refreshProvidersAndRpcs();
+      await applicationData.refreshPolicy();
     } catch (err) {
       setDeleteProviderError(
         err instanceof Error ? err.message : "Failed to delete RPC provider",
@@ -193,8 +202,9 @@ export default function ApplicationProvidersPage() {
 
   const handleUpdateProvider = async () => {
     const token = auth.token;
+    const applicationId = applicationData.applicationId();
     const provider = providerToEdit();
-    if (!token || !provider) return;
+    if (!token || !applicationId || !provider) return;
 
     const name = editProviderName();
     const validationError = validateName(name);
@@ -228,14 +238,17 @@ export default function ApplicationProvidersPage() {
     setEditProviderError(null);
     setEditProviderLoading(true);
     try {
-      const response = await fetch(`/api/RpcProviders/${provider.id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `/api/Applications/${applicationId}/Providers/${provider.id}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ name, rateLimit, addressPattern }),
         },
-        body: JSON.stringify({ name, rateLimit, addressPattern }),
-      });
+      );
       if (!response.ok) {
         throw new Error(
           await readErrorMessage(
@@ -247,7 +260,7 @@ export default function ApplicationProvidersPage() {
       }
       setEditProviderModalOpen(false);
       setProviderToEdit(null);
-      await refreshProvidersAndRpcs();
+      await applicationData.refreshPolicy();
     } catch (err) {
       setEditProviderError(
         err instanceof Error ? err.message : "Failed to update provider",
@@ -259,8 +272,9 @@ export default function ApplicationProvidersPage() {
 
   const reorder = async (fromIndex: number, toIndex: number) => {
     const token = auth.token;
+    const applicationId = applicationData.applicationId();
     const items = sortedProviders();
-    if (!token) return;
+    if (!token || !applicationId) return;
     if (fromIndex === toIndex || fromIndex + 1 === toIndex) return;
 
     const moved = items[fromIndex];
@@ -271,11 +285,16 @@ export default function ApplicationProvidersPage() {
     setReordering(true);
     setReorderError(null);
     try {
-      await apiRequest(token, "PUT", "/api/RpcProviders/Order", {
-        body: { providerIds: reordered.map((provider) => provider.id) },
-        fallbackError: "Failed to reorder providers",
-      });
-      await refreshProvidersAndRpcs();
+      await apiRequest(
+        token,
+        "PUT",
+        `/api/Applications/${applicationId}/Providers/Order`,
+        {
+          body: { providerIds: reordered.map((provider) => provider.id) },
+          fallbackError: "Failed to reorder providers",
+        },
+      );
+      await applicationData.refreshPolicy();
     } catch (err) {
       setReorderError(errorMessage(err, "Failed to reorder providers"));
     } finally {
@@ -303,10 +322,10 @@ export default function ApplicationProvidersPage() {
                 </div>
                 <div>
                   <h2 class="font-['Anton',sans-serif] text-xl uppercase tracking-wide text-b-ink">
-                    Global Providers
+                    Providers
                   </h2>
                   <p class="text-xs font-bold uppercase tracking-widest text-b-ink/50">
-                    Matched top-to-bottom against full RPC URLs; unmatched URLs fall back to Public
+                    Matched top-to-bottom against full RPC URLs in this application; unmatched URLs fall back to Public
                   </p>
                 </div>
               </div>
@@ -397,6 +416,7 @@ export default function ApplicationProvidersPage() {
                       {(provider, index) => {
                         const isDeleting = () => providerToDelete()?.id === provider.id;
                         const isDragging = () => dragProviderId() === provider.id;
+                        const count = () => rpcCountFor(provider.id);
                         return (
                           <>
                             <Show when={dragOverIndex() === index()}>
@@ -453,7 +473,7 @@ export default function ApplicationProvidersPage() {
                                     </span>
                                     <span class="inline-flex items-center gap-1">
                                       <RpcIcon class="size-3.5" />
-                                      {provider.rpcCount} RPC{provider.rpcCount === 1 ? "" : "s"}
+                                      {count()} RPC{count() === 1 ? "" : "s"}
                                     </span>
                                   </div>
                                 </div>
@@ -500,7 +520,7 @@ export default function ApplicationProvidersPage() {
                 <div class="border-t border-b-border/60 pt-4">
                   <div
                     class={`border p-4 ${
-                      unmatchedAppRpcCount() > 0
+                      unmatchedRpcCount() > 0
                         ? "border-amber-500/40 bg-amber-500/5"
                         : "border-dashed border-b-border bg-b-paper/20"
                     }`}
@@ -516,10 +536,10 @@ export default function ApplicationProvidersPage() {
                     <p class="mt-1 text-xs text-b-ink/45">
                       Any RPC URL not matched by a provider pattern above falls back to Public (5 req/s).
                     </p>
-                    <Show when={unmatchedAppRpcCount() > 0}>
+                    <Show when={unmatchedRpcCount() > 0}>
                       <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-300">
                         <WarningIcon class="size-3.5" />
-                        {unmatchedAppRpcCount()} unmatched RPC{unmatchedAppRpcCount() === 1 ? "" : "s"} in this application
+                        {unmatchedRpcCount()} unmatched RPC{unmatchedRpcCount() === 1 ? "" : "s"}
                       </p>
                     </Show>
                   </div>
@@ -792,13 +812,13 @@ export default function ApplicationProvidersPage() {
             {providerToDelete()!.name}
           </span>
           ?
-          {providerToDelete()!.rpcCount > 0 && (
+          {rpcCountFor(providerToDelete()!.id) > 0 && (
             <>
               {" "}
               Its{" "}
               <span class="font-bold text-b-ink">
-                {providerToDelete()!.rpcCount} matched endpoint
-                {providerToDelete()!.rpcCount === 1 ? "" : "s"}
+                {rpcCountFor(providerToDelete()!.id)} matched endpoint
+                {rpcCountFor(providerToDelete()!.id) === 1 ? "" : "s"}
               </span>{" "}
               will be kept and re-matched against the remaining providers (or fall back to Public).
             </>

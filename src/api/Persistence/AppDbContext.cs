@@ -40,7 +40,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         return existingTagCount == tagIds.Length;
     }
 
-    public async Task<bool> AllProvidersExistAsync(ImmutableArray<Guid> providerIds, CancellationToken ct)
+    public async Task<bool> AllProvidersExistAsync(Guid applicationId, ImmutableArray<Guid> providerIds, CancellationToken ct)
     {
         var customProviderIds = providerIds.Remove(RpcProviderMatcher.PublicFallback.Id);
 
@@ -50,7 +50,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         }
 
         int existingCount = await RpcProviders
-            .CountAsync(provider => customProviderIds.Contains(provider.Id), ct);
+            .CountAsync(provider => provider.ApplicationId == applicationId && customProviderIds.Contains(provider.Id), ct);
 
         return existingCount == customProviderIds.Length;
     }

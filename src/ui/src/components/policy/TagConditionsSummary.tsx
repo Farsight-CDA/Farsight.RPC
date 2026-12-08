@@ -1,9 +1,9 @@
 import { For, Show } from "solid-js";
 import type {
+  RpcProviderSummary,
   RpcTagCondition,
   RpcTagProviderFilterMode,
 } from "../../lib/application-data";
-import type { RpcProviderSummary } from "../../lib/reference-data";
 import { formatRpcCapability } from "../../lib/rpc-capabilities";
 import { providerNameFor } from "../../lib/rpc-policy";
 

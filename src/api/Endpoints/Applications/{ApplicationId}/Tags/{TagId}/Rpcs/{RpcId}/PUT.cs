@@ -53,6 +53,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 
         var providers = await dbContext.RpcProviders
             .AsNoTracking()
+            .Where(provider => provider.ApplicationId == req.ApplicationId)
             .ToArrayAsync(ct);
 
         var matchedProvider = new RpcProviderMatcher(providers).Resolve(rpc.Address);

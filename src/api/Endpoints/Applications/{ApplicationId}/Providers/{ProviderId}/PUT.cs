@@ -1,18 +1,19 @@
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
-using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Api.Services;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace Farsight.Rpc.Api.Endpoints.RpcProviders;
+namespace Farsight.Rpc.Api.Endpoints.Applications.Providers;
 
-public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
+public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 {
     public sealed record Request(
+        [property: RouteParam] Guid ApplicationId,
+        [property: RouteParam] Guid ProviderId,
         string Name,
         int RateLimit,
         string AddressPattern
@@ -38,30 +39,33 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 
     public override void Configure()
     {
-        Post("/api/RpcProviders");
+        Put("/api/Applications/{ApplicationId}/Providers/{ProviderId}");
         Roles(AuthRoles.ADMIN);
     }
 
     public override async Task HandleAsync(Request req, CancellationToken ct)
     {
-        if(await dbContext.RpcProviders.AnyAsync(provider => provider.Name == req.Name, ct))
+        var rpcProvider = await dbContext.RpcProviders
+            .SingleOrDefaultAsync(provider =>
+                provider.ApplicationId == req.ApplicationId &&
+                provider.Id == req.ProviderId, ct);
+
+        if(rpcProvider is null)
+        {
+            ThrowError("RPC provider not found.", 404);
+        }
+
+        if(await dbContext.RpcProviders.AnyAsync(provider =>
+            provider.ApplicationId == req.ApplicationId &&
+            provider.Id != req.ProviderId &&
+            provider.Name == req.Name, ct))
         {
             ThrowError("An RPC provider with this name already exists.", 409);
         }
 
-        int nextOrder = (await dbContext.RpcProviders
-            .MaxAsync(static provider => (int?) provider.Order, ct) ?? -1) + 1;
-
-        var rpcProvider = new RpcProvider
-        {
-            Id = Guid.NewGuid(),
-            Name = req.Name,
-            RateLimit = req.RateLimit,
-            AddressPattern = req.AddressPattern,
-            Order = nextOrder,
-        };
-
-        dbContext.RpcProviders.Add(rpcProvider);
+        rpcProvider.Name = req.Name;
+        rpcProvider.RateLimit = req.RateLimit;
+        rpcProvider.AddressPattern = req.AddressPattern;
 
         try
         {
@@ -69,7 +73,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         }
         catch(DbUpdateException ex) when(ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            ThrowError("An RPC provider with this name or priority already exists.", 409);
+            ThrowError("An RPC provider with this name already exists.", 409);
         }
 
         await Send.NoContentAsync(ct);

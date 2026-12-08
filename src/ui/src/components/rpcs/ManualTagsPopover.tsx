@@ -9,8 +9,8 @@ import {
   useApplicationData,
   type ApplicationRpc,
   type ApplicationRpcTag,
+  type RpcProviderSummary,
 } from "../../lib/application-data";
-import type { RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import { describeUnmetConditions, isManuallyAssigned } from "../../lib/rpc-policy";
 

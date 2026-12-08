@@ -3,10 +3,10 @@ import type {
   ApplicationRpcCheck,
   ApplicationRpcTag,
   RpcCheckSeverity,
+  RpcProviderSummary,
   RpcTagCondition,
   RpcTagProviderFilterMode,
 } from "./application-data";
-import type { RpcProviderSummary } from "./reference-data";
 import { formatRpcCapability } from "./rpc-capabilities";
 
 export const PUBLIC_PROVIDER_ID = "00000000-0000-0000-0000-000000000001";

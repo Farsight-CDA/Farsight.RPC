@@ -32,6 +32,14 @@ export type ConsumerApiKeySummary = {
   lastUsedAt?: string;
 };
 
+export type RpcProviderSummary = {
+  id: string;
+  name: string;
+  rateLimit: number;
+  addressPattern: string;
+  order: number;
+};
+
 export type RpcTagType = "Manual" | "Automatic";
 
 export type RpcTagSelection = "All" | "First";
@@ -110,6 +118,7 @@ type ApplicationDetail = {
   environments: ApplicationEnvironmentSummary[];
   apiKeys: ConsumerApiKeySummary[];
   color: string;
+  providers: RpcProviderSummary[];
   tags: ApplicationRpcTag[];
   checks: ApplicationRpcCheck[];
 };
@@ -126,6 +135,7 @@ type ApplicationDataContextValue = {
   selectedEnvironmentId: Accessor<string | undefined>;
   setSelectedEnvironmentId: Setter<string | undefined>;
   apiKeys: ListController<ConsumerApiKeySummary>;
+  providers: ListController<RpcProviderSummary>;
   tags: ListController<ApplicationRpcTag>;
   checks: ListController<ApplicationRpcCheck>;
   rpcs: ListController<ApplicationRpc>;
@@ -201,7 +211,8 @@ export function ApplicationDataProvider(props: ParentProps) {
   const [apiKeysState, setApiKeysState] = createSignal<LoadState>("idle");
   const [apiKeysError, setApiKeysError] = createSignal<Error | null>(null);
 
-  // Tags and checks arrive together in the application detail, so they share one load state.
+  // Providers, tags, and checks arrive together in the application detail, so they share one load state.
+  const [providers, setProviders] = createSignal<RpcProviderSummary[]>([]);
   const [tags, setTags] = createSignal<ApplicationRpcTag[]>([]);
   const [checks, setChecks] = createSignal<ApplicationRpcCheck[]>([]);
   const [policyState, setPolicyState] = createSignal<LoadState>("idle");
@@ -252,6 +263,7 @@ export function ApplicationDataProvider(props: ParentProps) {
     setApiKeys([]);
     setApiKeysState("idle");
     setApiKeysError(null);
+    setProviders([]);
     setTags([]);
     setChecks([]);
     setPolicyState("idle");
@@ -298,7 +310,9 @@ export function ApplicationDataProvider(props: ParentProps) {
     );
     setApiKeysError(null);
     setPolicyState(
-      tags().length + checks().length > 0 && isRefresh ? "refreshing" : "pending",
+      providers().length + tags().length + checks().length > 0 && isRefresh
+        ? "refreshing"
+        : "pending",
     );
     setPolicyError(null);
     activeDetailLoadKey = requestKey;
@@ -309,6 +323,7 @@ export function ApplicationDataProvider(props: ParentProps) {
         setEnvironmentsState("ready");
         setApiKeys(detail.apiKeys);
         setApiKeysState("ready");
+        setProviders(detail.providers);
         setTags(detail.tags);
         setChecks(detail.checks);
         setPolicyState("ready");
@@ -663,6 +678,11 @@ export function ApplicationDataProvider(props: ParentProps) {
       data: apiKeys,
       state: apiKeysState,
       error: apiKeysError,
+    },
+    providers: {
+      data: providers,
+      state: policyState,
+      error: policyError,
     },
     tags: {
       data: tags,

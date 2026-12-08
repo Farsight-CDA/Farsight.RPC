@@ -12,8 +12,8 @@ import {
   type ApplicationRpc,
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
+  type RpcProviderSummary,
 } from "../../lib/application-data";
-import { useReferenceData, type RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import type { RpcCapabilityError } from "../../lib/rpc-capabilities";
 import { evaluateChainChecks, resolveProvider, resolveTags } from "../../lib/rpc-policy";
@@ -62,7 +62,6 @@ function isRpcAddress(value: string): boolean {
 // overridden afterwards, while the provider is always resolved automatically from the URL.
 export default function CreateRpcModal(props: CreateRpcModalProps) {
   const auth = useAuth();
-  const referenceData = useReferenceData();
   const applicationData = useApplicationData();
 
   const [address, setAddress] = createSignal("");
@@ -154,10 +153,7 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
         },
         fallbackError: "Failed to create RPC",
       });
-      await Promise.all([
-        applicationData.refreshRpcs(),
-        referenceData.refreshRpcProviders(),
-      ]);
+      await applicationData.refreshRpcs();
       props.onCreated();
     } catch (err) {
       setCreateError(errorMessage(err, "Failed to create RPC"));

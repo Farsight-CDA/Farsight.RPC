@@ -13,13 +13,13 @@ import {
   type ApplicationRpc,
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
+  type RpcProviderSummary,
   type RpcTagCondition,
   type RpcTagConditionMode,
   type RpcTagProviderFilterMode,
   type RpcTagSelection,
   type RpcTagType,
 } from "../../lib/application-data";
-import type { RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import { validateName } from "../../lib/name-validation";
 import { formatRpcCapability } from "../../lib/rpc-capabilities";

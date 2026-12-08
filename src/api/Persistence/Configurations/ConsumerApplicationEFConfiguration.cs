@@ -32,6 +32,10 @@ public sealed class ConsumerApplicationEFConfiguration : IEntityTypeConfiguratio
             .WithOne(x => x.Application)
             .HasForeignKey(x => x.ApplicationId);
 
+        entity.HasMany(x => x.RpcProviders)
+            .WithOne(x => x.Application)
+            .HasForeignKey(x => x.ApplicationId);
+
         entity.HasMany(x => x.RpcTags)
             .WithOne(x => x.Application)
             .HasForeignKey(x => x.ApplicationId);

@@ -4,11 +4,14 @@ using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
-namespace Farsight.Rpc.Api.Endpoints.RpcProviders.Order;
+namespace Farsight.Rpc.Api.Endpoints.Applications.Providers.Order;
 
 public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 {
-    public sealed record Request(Guid[] ProviderIds);
+    public sealed record Request(
+        [property: RouteParam] Guid ApplicationId,
+        Guid[] ProviderIds
+    );
 
     public sealed class Validator : Validator<Request>
     {
@@ -27,20 +30,26 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 
     public override void Configure()
     {
-        Put("/api/RpcProviders/Order");
+        Put("/api/Applications/{ApplicationId}/Providers/Order");
         Roles(AuthRoles.ADMIN);
     }
 
     public override async Task HandleAsync(Request req, CancellationToken ct)
     {
+        if(!await dbContext.ConsumerApplications.AnyAsync(application => application.Id == req.ApplicationId, ct))
+        {
+            ThrowError("Application not found.", 404);
+        }
+
         var existingIds = await dbContext.RpcProviders
             .AsNoTracking()
+            .Where(provider => provider.ApplicationId == req.ApplicationId)
             .Select(static provider => provider.Id)
             .ToArrayAsync(ct);
 
         if(req.ProviderIds.Length != existingIds.Length || !req.ProviderIds.ToHashSet().SetEquals(existingIds))
         {
-            ThrowError("Provider IDs must contain every RPC provider exactly once.");
+            ThrowError("Provider IDs must contain every RPC provider configured for this application exactly once.");
         }
 
         if(req.ProviderIds.Length == 0)
@@ -52,6 +61,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
 
         int resetRows = await dbContext.RpcProviders
+            .Where(provider => provider.ApplicationId == req.ApplicationId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.Order, provider => -provider.Order - 1), ct);
 
         if(resetRows != req.ProviderIds.Length)
@@ -63,7 +73,8 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             UPDATE "RpcProviders" AS provider
             SET "Order" = ordering."Position"::integer - 1
             FROM unnest({req.ProviderIds}) WITH ORDINALITY AS ordering("Id", "Position")
-            WHERE provider."Id" = ordering."Id";
+            WHERE provider."Id" = ordering."Id"
+              AND provider."ApplicationId" = {req.ApplicationId};
             """, ct);
 
         if(updatedRows != req.ProviderIds.Length)

@@ -358,6 +358,9 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -371,10 +374,10 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("ApplicationId", "Name")
                         .IsUnique();
 
-                    b.HasIndex("Order")
+                    b.HasIndex("ApplicationId", "Order")
                         .IsUnique();
 
                     b.ToTable("RpcProviders", (string)null);
@@ -777,6 +780,17 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.Navigation("Tag");
                 });
 
+            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.RpcProvider", b =>
+                {
+                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.ConsumerApplication", "Application")
+                        .WithMany("RpcProviders")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+                });
+
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.WalletApiKey", b =>
                 {
                     b.HasOne("Farsight.Rpc.Api.Persistence.Entities.WalletPrivateKey", "WalletPrivateKey")
@@ -831,6 +845,8 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.Navigation("Environments");
 
                     b.Navigation("RpcChecks");
+
+                    b.Navigation("RpcProviders");
 
                     b.Navigation("RpcTags");
 

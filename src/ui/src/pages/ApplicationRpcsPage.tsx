@@ -50,7 +50,7 @@ export default function ApplicationRpcsPage() {
   const params = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const providers = referenceData.rpcProviders.data;
+  const providers = applicationData.providers.data;
   const rpcs = applicationData.rpcs.data;
   const tags = applicationData.tags.data;
   const checks = applicationData.checks.data;
@@ -250,7 +250,6 @@ export default function ApplicationRpcsPage() {
       });
       setRpcToDelete(null);
       await applicationData.refreshRpcs();
-      await referenceData.refreshRpcProviders();
     } catch (err) {
       setDeleteError(errorMessage(err, "Failed to delete RPC"));
     } finally {
@@ -426,7 +425,7 @@ export default function ApplicationRpcsPage() {
                         <button
                           type="button"
                           onClick={() => setCreateOpen(true)}
-                          disabled={referenceData.rpcProviders.state() === "pending"}
+                          disabled={applicationData.providers.state() === "pending"}
                           class="btn btn-sm btn-interactive btn-disabled btn-primary ml-3"
                         >
                           <PlusIcon class="size-3" /> RPC

@@ -13,17 +13,15 @@ import {
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
 } from "../lib/application-data";
-import { useReferenceData } from "../lib/reference-data";
 import { useEnvironment } from "../lib/environment-context";
 import { compareChecksBySeverity, evaluateChainChecks } from "../lib/rpc-policy";
 
 export default function ApplicationPolicyPage() {
   const params = useParams();
-  const referenceData = useReferenceData();
   const applicationData = useApplicationData();
   const environment = useEnvironment();
 
-  const providers = referenceData.rpcProviders.data;
+  const providers = applicationData.providers.data;
   const tags = applicationData.tags.data;
   const checks = applicationData.checks.data;
   const state = applicationData.tags.state;

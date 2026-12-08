@@ -9,10 +9,11 @@ public sealed class RpcProviderEFConfiguration : IEntityTypeConfiguration<RpcPro
     public void Configure(EntityTypeBuilder<RpcProvider> entity)
     {
         entity.HasKey(x => x.Id);
-        entity.HasIndex(x => x.Name).IsUnique();
-        entity.HasIndex(x => x.Order).IsUnique();
+        entity.HasIndex(x => new { x.ApplicationId, x.Name }).IsUnique();
+        entity.HasIndex(x => new { x.ApplicationId, x.Order }).IsUnique();
 
         entity.Property(x => x.Id);
+        entity.Property(x => x.ApplicationId);
 
         entity.Property(x => x.Name)
             .UseCollation(AppDbContext.NAME_CASE_INSENSITIVE_COLLATION);

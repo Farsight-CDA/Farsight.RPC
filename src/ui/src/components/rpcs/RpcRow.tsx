@@ -16,8 +16,8 @@ import {
   type ApplicationRpc,
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
+  type RpcProviderSummary,
 } from "../../lib/application-data";
-import type { RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage, formatRelativeTime } from "../../lib/api";
 import { createCopyFeedback } from "../../lib/createCopyFeedback";
 import { capabilityGroupsFor, sameCapabilities } from "../../lib/rpc-capabilities";

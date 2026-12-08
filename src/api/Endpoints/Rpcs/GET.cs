@@ -58,6 +58,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
 
         var allProviders = await dbContext.RpcProviders
             .AsNoTracking()
+            .Where(provider => provider.ApplicationId == key.ApplicationId)
             .ToArrayAsync(ct);
 
         var tags = await dbContext.RpcTags

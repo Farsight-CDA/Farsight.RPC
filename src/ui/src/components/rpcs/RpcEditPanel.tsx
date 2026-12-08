@@ -10,8 +10,8 @@ import {
   type ApplicationRpc,
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
+  type RpcProviderSummary,
 } from "../../lib/application-data";
-import type { RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import { formatBlockCount, sameCapabilities } from "../../lib/rpc-capabilities";
 import { rpcChangeImpact } from "../../lib/rpc-policy";

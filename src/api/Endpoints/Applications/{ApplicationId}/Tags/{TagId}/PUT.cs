@@ -119,7 +119,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
                 ThrowError("Select at least one provider for this provider filter.");
             }
 
-            if(nextProviderIds.Length > 0 && !await dbContext.AllProvidersExistAsync([.. nextProviderIds], ct))
+            if(nextProviderIds.Length > 0 && !await dbContext.AllProvidersExistAsync(req.ApplicationId, [.. nextProviderIds], ct))
             {
                 ThrowError("One or more RPC providers were not found.", 404);
             }

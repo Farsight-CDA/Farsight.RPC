@@ -23,6 +23,14 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         DateTimeOffset? LastUsedAt
     );
 
+    public sealed record ProviderSummary(
+        Guid Id,
+        string Name,
+        int RateLimit,
+        string AddressPattern,
+        int Order
+    );
+
     public sealed record TagConditionSummary(
         RpcTagConditionMode Mode,
         RpcCapability[] Capabilities
@@ -60,6 +68,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         EnvironmentSummary[] Environments,
         ApiKeySummary[] ApiKeys,
         string Color,
+        ProviderSummary[] Providers,
         TagSummary[] Tags,
         CheckSummary[] Checks
     );
@@ -96,6 +105,20 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             .Where(environment => environment.ApplicationId == req.ApplicationId)
             .OrderBy(environment => environment.Name)
             .Select(environment => new EnvironmentSummary(environment.Id, environment.Name, environment.Chains, environment.EnablePublicRpcs))
+            .ToArrayAsync(ct);
+
+        var providers = await dbContext.RpcProviders
+            .AsNoTracking()
+            .Where(provider => provider.ApplicationId == req.ApplicationId)
+            .OrderBy(provider => provider.Order)
+            .ThenBy(provider => provider.Id)
+            .Select(provider => new ProviderSummary(
+                provider.Id,
+                provider.Name,
+                provider.RateLimit,
+                provider.AddressPattern,
+                provider.Order
+            ))
             .ToArrayAsync(ct);
 
         var tags = (await dbContext.RpcTags
@@ -141,6 +164,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
             environments,
             apiKeys,
             application.Color,
+            providers,
             tags,
             checks
         ), ct);

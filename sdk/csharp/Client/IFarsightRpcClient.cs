@@ -1,5 +1,6 @@
 using EtherSharp.RPC.Transport;
 using Farsight.Chains;
+using Farsight.Rpc.Sdk.Evm;
 using Farsight.Rpc.Types;
 using System.Collections.Immutable;
 
@@ -163,19 +164,14 @@ public partial interface IFarsightRpcClient
     );
 
     /// <summary>
-    /// Creates a transport that sends each request to the realtime or archive endpoints of the chain, depending on its <see cref="Evm.EvmRpcRole"/>.
+    /// Creates an EtherSharp transport configured across one or more RPC tags of a chain.
     /// </summary>
     /// <param name="apiKey">The API key used to authorize the request.</param>
     /// <param name="chain">The chain whose RPC endpoints the transport uses.</param>
     /// <param name="serviceProvider">The service provider of the EtherSharp client the transport is registered with.</param>
-    /// <param name="realtimeTag">The tag that selects the RPC endpoints for realtime requests.</param>
-    /// <param name="archiveTag">The tag that selects the RPC endpoints for archive requests.</param>
-    /// <param name="maxConcurrentRealtimeRequests">The maximum number of realtime requests the transport sends at once, or <see langword="null"/> for no limit.</param>
-    /// <param name="maxConcurrentArchiveRequests">The maximum number of archive requests the transport sends at once, or <see langword="null"/> for no limit.</param>
-    /// <returns>A transport that combines two transports created by <see cref="CreateEvmTransport"/>, one per tag.</returns>
-    public IRPCTransport CreateRealtimeArchiveEvmTransport(
-        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider,
-        string realtimeTag = "realtime", string archiveTag = "archive",
-        int? maxConcurrentRealtimeRequests = null, int? maxConcurrentArchiveRequests = null
+    /// <param name="configure">Configures the transport tags, optional subscriptions tag, and request routing.</param>
+    /// <returns>A transport that routes requests across transports created by <see cref="CreateEvmTransport(string, ChainMetadata, string, IServiceProvider, int?)"/>.</returns>
+    public IRPCTransport CreateEvmTransport(
+        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
     );
 }

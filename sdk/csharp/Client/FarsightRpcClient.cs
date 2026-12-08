@@ -174,14 +174,21 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         );
     }
 
-    public IRPCTransport CreateRealtimeArchiveEvmTransport(
-        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider,
-        string realtimeTag = "realtime", string archiveTag = "archive",
-        int? maxConcurrentRealtimeRequests = null, int? maxConcurrentArchiveRequests = null
-    ) => new RealtimeArchiveEvmRpcTransport(
-        CreateEvmTransport(apiKey, chain, realtimeTag, serviceProvider, maxConcurrentRealtimeRequests),
-        CreateEvmTransport(apiKey, chain, archiveTag, serviceProvider, maxConcurrentArchiveRequests)
-    );
+    public IRPCTransport CreateEvmTransport(
+        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        ArgumentNullException.ThrowIfNull(chain);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var builder = new EvmRpcTransportBuilder((tag, maxConcurrentRequests) => CreateEvmTransport(
+            apiKey, chain, tag, serviceProvider, maxConcurrentRequests
+        ));
+        configure(builder);
+        return builder.Build();
+    }
 
     public void Dispose()
     {

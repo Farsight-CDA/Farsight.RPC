@@ -320,14 +320,9 @@ export default function ApplicationProvidersPage() {
                 <div class="flex size-10 items-center justify-center border border-b-accent/30 bg-b-accent/10">
                   <ProviderIcon class="size-5 text-b-accent" />
                 </div>
-                <div>
-                  <h2 class="font-['Anton',sans-serif] text-xl uppercase tracking-wide text-b-ink">
-                    Providers
-                  </h2>
-                  <p class="text-xs font-bold uppercase tracking-widest text-b-ink/50">
-                    Matched top-to-bottom against full RPC URLs in this application; unmatched URLs fall back to Public
-                  </p>
-                </div>
+                <h2 class="font-['Anton',sans-serif] text-xl uppercase tracking-wide text-b-ink">
+                  Providers
+                </h2>
               </div>
               <button
                 type="button"
@@ -533,15 +528,25 @@ export default function ApplicationProvidersPage() {
                         Built-in fallback
                       </span>
                     </div>
-                    <p class="mt-1 text-xs text-b-ink/45">
-                      Any RPC URL not matched by a provider pattern above falls back to Public (5 req/s).
-                    </p>
-                    <Show when={unmatchedRpcCount() > 0}>
-                      <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-300">
-                        <WarningIcon class="size-3.5" />
+                    <div class="mt-2 flex flex-wrap items-center gap-4 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
+                      <span class="inline-flex items-center gap-1">
+                        <LightningIcon class="size-3.5" />
+                        5 req/s
+                      </span>
+                      <span
+                        class={`inline-flex items-center gap-1 ${
+                          unmatchedRpcCount() > 0 ? "text-amber-300" : ""
+                        }`}
+                      >
+                        <Show
+                          when={unmatchedRpcCount() > 0}
+                          fallback={<RpcIcon class="size-3.5" />}
+                        >
+                          <WarningIcon class="size-3.5" />
+                        </Show>
                         {unmatchedRpcCount()} unmatched RPC{unmatchedRpcCount() === 1 ? "" : "s"}
-                      </p>
-                    </Show>
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>

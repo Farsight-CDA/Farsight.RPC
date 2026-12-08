@@ -7,6 +7,7 @@ namespace Farsight.Rpc.Api.Common.Extensions;
 public static partial class ValidationExtensions
 {
     public const int MAX_DESCRIPTION_LENGTH = 500;
+    public const int MAX_ADDRESS_PATTERN_LENGTH = 500;
 
     extension<T>(IRuleBuilder<T, string> ruleBuilder)
     {
@@ -43,6 +44,25 @@ public static partial class ValidationExtensions
                 .WithMessage("Color is required.")
                 .Must(static color => color is not null && ColorRegex().IsMatch(color))
                 .WithMessage("Color must be a valid hex color code (e.g. #FF5722).");
+
+        public IRuleBuilderOptionsConditions<T, string?> ApplyAddressPatternValidation()
+            => ruleBuilder
+                .Cascade(CascadeMode.Stop)
+                .NotEmpty()
+                .WithMessage("URL regex pattern is required.")
+                .MaximumLength(MAX_ADDRESS_PATTERN_LENGTH)
+                .WithMessage($"URL regex pattern must not exceed {MAX_ADDRESS_PATTERN_LENGTH} characters.")
+                .Custom(static (pattern, context) =>
+                {
+                    try
+                    {
+                        _ = new Regex(pattern!);
+                    }
+                    catch(ArgumentException ex)
+                    {
+                        context.AddFailure($"URL regex pattern is invalid: {ex.Message}");
+                    }
+                });
     }
 
     extension<T, TItem>(IRuleBuilderInitial<T, TItem[]?> ruleBuilder)

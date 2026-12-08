@@ -30,6 +30,8 @@ export type RpcProviderSummary = {
   id: string;
   name: string;
   rateLimit: number;
+  addressPattern: string;
+  order: number;
   rpcCount: number;
 };
 

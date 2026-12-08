@@ -1,5 +1,6 @@
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
+using Farsight.Rpc.Api.Services;
 using FastEndpoints;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,8 @@ public sealed class GET(AppDbContext dbContext) : EndpointWithoutRequest<GET.Rpc
         Guid Id,
         string Name,
         int RateLimit,
+        string AddressPattern,
+        int Order,
         int RpcCount
     );
 
@@ -22,15 +25,39 @@ public sealed class GET(AppDbContext dbContext) : EndpointWithoutRequest<GET.Rpc
 
     public override async Task HandleAsync(CancellationToken ct)
     {
-        var rpcProviders = await dbContext.RpcProviders
+        var providers = await dbContext.RpcProviders
+            .AsNoTracking()
+            .OrderBy(static provider => provider.Order)
+            .ThenBy(static provider => provider.Id)
+            .ToArrayAsync(ct);
+
+        var rpcAddresses = await dbContext.Rpcs
+            .AsNoTracking()
+            .Select(static rpc => rpc.Address)
+            .ToArrayAsync(ct);
+
+        var matcher = new RpcProviderMatcher(providers);
+        var rpcCounts = new Dictionary<Guid, int>();
+
+        foreach(var address in rpcAddresses)
+        {
+            if(matcher.Resolve(address) is { } matched)
+            {
+                rpcCounts[matched.Id] = rpcCounts.GetValueOrDefault(matched.Id) + 1;
+            }
+        }
+
+        var summaries = providers
             .Select(provider => new RpcProviderSummary(
                 provider.Id,
                 provider.Name,
                 provider.RateLimit,
-                provider.Rpcs!.Count
+                provider.AddressPattern,
+                provider.Order,
+                rpcCounts.GetValueOrDefault(provider.Id)
             ))
-            .ToArrayAsync(ct);
+            .ToArray();
 
-        await Send.OkAsync(rpcProviders, ct);
+        await Send.OkAsync(summaries, ct);
     }
 }

@@ -10,16 +10,15 @@ public sealed class RpcProviderEFConfiguration : IEntityTypeConfiguration<RpcPro
     {
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => x.Name).IsUnique();
+        entity.HasIndex(x => x.Order).IsUnique();
 
         entity.Property(x => x.Id);
 
         entity.Property(x => x.Name)
             .UseCollation(AppDbContext.NAME_CASE_INSENSITIVE_COLLATION);
         entity.Property(x => x.RateLimit);
-
-        entity.HasMany(x => x.Rpcs)
-            .WithOne(x => x.Provider)
-            .HasForeignKey(x => x.ProviderId);
+        entity.Property(x => x.AddressPattern);
+        entity.Property(x => x.Order);
 
         entity.ToTable("RpcProviders");
     }

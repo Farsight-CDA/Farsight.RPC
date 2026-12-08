@@ -1,8 +1,8 @@
 import { A } from "@solidjs/router";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import CapabilityChecklist from "../CapabilityChecklist";
 import LoadingSpinner from "../LoadingSpinner";
-import ChevronDownIcon from "../icons/ChevronDownIcon";
+import WarningIcon from "../icons/WarningIcon";
 import ImpactSummary from "./ImpactSummary";
 import { useAuth } from "../../lib/auth";
 import {
@@ -33,13 +33,12 @@ function parseLimit(value: string): number | null {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-// Manual override of the provider and the selected capabilities.
+// Manual override of the selected capabilities. Providers are detected automatically from the URL.
 export default function RpcEditPanel(props: RpcEditPanelProps) {
   const auth = useAuth();
   const applicationData = useApplicationData();
   const probe = () => props.rpc.lastProbe;
 
-  const [providerId, setProviderId] = createSignal(props.rpc.providerId);
   const [capabilities, setCapabilities] = createSignal<string[]>([
     ...props.rpc.capabilities,
   ]);
@@ -49,11 +48,16 @@ export default function RpcEditPanel(props: RpcEditPanelProps) {
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
+  const detectedProvider = () =>
+    props.rpc.providerId
+      ? (props.providers.find((provider) => provider.id === props.rpc.providerId) ?? null)
+      : null;
+  const isFallbackProvider = () => detectedProvider() === null;
+
   const hasGetLogs = () => capabilities().includes("GetLogs");
   const limitValid = () => !hasGetLogs() || parseLimit(limit()) !== null;
 
   const changed = () =>
-    providerId() !== props.rpc.providerId ||
     !sameCapabilities(capabilities(), props.rpc.capabilities) ||
     (hasGetLogs() ? parseLimit(limit()) : null) !== props.rpc.ethGetLogsLimit;
 
@@ -102,7 +106,6 @@ export default function RpcEditPanel(props: RpcEditPanelProps) {
         `/api/Applications/${applicationId}/Rpcs/${props.rpc.id}`,
         {
           body: {
-            providerId: providerId(),
             capabilities: capabilities(),
             ethGetLogsLimit: hasGetLogs() ? parseLimit(limit()) : null,
           },
@@ -155,37 +158,41 @@ export default function RpcEditPanel(props: RpcEditPanelProps) {
 
       <div class="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
         <div class="flex flex-col gap-4">
-          <label class="flex flex-col gap-2">
+          <div class="flex flex-col gap-1.5">
             <span class="text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/50">
-              Provider
+              Detected provider
             </span>
-            <Show
-              when={props.providers.length > 0}
-              fallback={
-                <A href={props.providersHref} class="text-xs text-b-accent hover:underline">
-                  Create a provider first
-                </A>
-              }
+            <div
+              class={`flex items-center gap-2 border px-3 py-2 text-xs font-semibold ${
+                isFallbackProvider()
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                  : "border-b-border bg-b-paper/50 text-b-ink"
+              }`}
             >
-              <div class="relative">
-                <select
-                  value={providerId()}
-                  onChange={(event) => setProviderId(event.currentTarget.value)}
-                  disabled={saving()}
-                  class="h-9 w-full cursor-pointer appearance-none border border-b-border bg-b-paper px-3 pr-8 text-xs font-semibold text-b-ink outline-none transition-colors hover:border-b-border-hover focus-visible:border-b-accent/50"
-                >
-                  <For each={props.providers}>
-                    {(provider) => (
-                      <option value={provider.id} class="bg-b-field">
-                        {provider.name}
-                      </option>
-                    )}
-                  </For>
-                </select>
-                <ChevronDownIcon class="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-b-ink/50" />
-              </div>
-            </Show>
-          </label>
+              <Show when={isFallbackProvider()}>
+                <WarningIcon class="size-3.5 shrink-0" />
+              </Show>
+              <span class="truncate">{detectedProvider()?.name ?? "Public"}</span>
+            </div>
+            <p class="text-[0.6rem] leading-relaxed text-b-ink/40">
+              <Show
+                when={isFallbackProvider()}
+                fallback={
+                  <>
+                    Matched automatically from the URL.{" "}
+                    <A href={props.providersHref} class="text-b-accent hover:underline">
+                      Edit patterns
+                    </A>
+                  </>
+                }
+              >
+                No provider regex matched this URL — using Public fallback.{" "}
+                <A href={props.providersHref} class="text-b-accent hover:underline">
+                  Configure providers
+                </A>
+              </Show>
+            </p>
+          </div>
 
           <Show when={hasGetLogs()}>
             <label class="flex flex-col gap-2">

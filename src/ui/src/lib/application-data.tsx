@@ -71,7 +71,7 @@ export type ApplicationRpc = {
   environmentId: string;
   chain: string;
   address: string;
-  providerId: string;
+  providerId: string | null;
   applicationId: string;
   capabilities: string[];
   ethGetLogsLimit: number | null;
@@ -400,10 +400,11 @@ export function ApplicationDataProvider(props: ParentProps) {
               const data = (await response.json()) as {
                 rpcs: Omit<
                   ApplicationRpc,
-                  "tagIds" | "invalidTagIds" | "lastProbe"
+                  "providerId" | "tagIds" | "invalidTagIds" | "lastProbe"
                 >[];
                 publicRpcs: Omit<PublicRpc, "environmentId">[];
                 publicRpcsStatus: PublicRpcsStatus;
+                providerIdByRpcId: Record<string, string>;
                 tagIdsByRpcId: Record<string, string[]>;
                 invalidTagIdsByRpcId: Record<string, string[]>;
                 lastProbeByRpcId: Record<string, RpcProbeSummary>;
@@ -414,6 +415,7 @@ export function ApplicationDataProvider(props: ParentProps) {
                   ...rpc,
                   environmentId: environment.id,
                   applicationId: id,
+                  providerId: data.providerIdByRpcId[rpc.id] ?? null,
                   tagIds: data.tagIdsByRpcId[rpc.id] ?? [],
                   invalidTagIds: data.invalidTagIdsByRpcId[rpc.id] ?? [],
                   lastProbe: data.lastProbeByRpcId[rpc.id] ?? null,

@@ -2,6 +2,7 @@ using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Persistence.Entities;
+using Farsight.Rpc.Api.Services;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -13,19 +14,25 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 {
     public sealed record Request(
         string Name,
-        int RateLimit
+        int RateLimit,
+        string AddressPattern
     );
 
     public sealed class Validator : Validator<Request>
     {
         public Validator()
         {
-            RuleFor(x => x.Name).ApplyNameValidation();
+            RuleFor(x => x.Name)
+                .ApplyNameValidation()
+                .Must(static name => !String.Equals(name, RpcProviderMatcher.PublicFallback.Name, StringComparison.OrdinalIgnoreCase))
+                .WithMessage($"'{RpcProviderMatcher.PublicFallback.Name}' is reserved for the built-in fallback provider.");
 
             RuleFor(x => x.RateLimit)
                 .Cascade(CascadeMode.Stop)
                 .GreaterThan(0)
                 .WithMessage("Rate limit must be greater than 0.");
+
+            RuleFor(x => x.AddressPattern).ApplyAddressPatternValidation();
         }
     }
 
@@ -42,11 +49,16 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("An RPC provider with this name already exists.", 409);
         }
 
+        int nextOrder = (await dbContext.RpcProviders
+            .MaxAsync(static provider => (int?) provider.Order, ct) ?? -1) + 1;
+
         var rpcProvider = new RpcProvider
         {
             Id = Guid.NewGuid(),
             Name = req.Name,
             RateLimit = req.RateLimit,
+            AddressPattern = req.AddressPattern,
+            Order = nextOrder,
         };
 
         dbContext.RpcProviders.Add(rpcProvider);
@@ -57,7 +69,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         }
         catch(DbUpdateException ex) when(ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            ThrowError("An RPC provider with this name already exists.", 409);
+            ThrowError("An RPC provider with this name or priority already exists.", 409);
         }
 
         await Send.NoContentAsync(ct);

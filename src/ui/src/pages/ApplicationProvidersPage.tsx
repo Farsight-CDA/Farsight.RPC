@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ProviderIcon from "../components/icons/ProviderIcon";
 import LightningIcon from "../components/icons/LightningIcon";
@@ -6,8 +6,10 @@ import EmptyStateIcon from "../components/icons/EmptyStateIcon";
 import PencilIcon from "../components/icons/PencilIcon";
 import RpcIcon from "../components/icons/RpcIcon";
 import TrashIcon from "../components/icons/TrashIcon";
+import WarningIcon from "../components/icons/WarningIcon";
 import Modal from "../components/Modal";
 import { useAuth } from "../lib/auth";
+import { apiRequest, errorMessage } from "../lib/api";
 import { readErrorMessage } from "../lib/error-groups";
 import {
   nameValidationHint,
@@ -20,6 +22,9 @@ import {
 } from "../lib/reference-data";
 import { useApplicationData } from "../lib/application-data";
 
+const addressPatternHint =
+  "Case-insensitive .NET regex matched against the full RPC URL (scheme, host, path, and query).";
+
 export default function ApplicationProvidersPage() {
   const auth = useAuth();
   const referenceData = useReferenceData();
@@ -29,34 +34,44 @@ export default function ApplicationProvidersPage() {
   const providersState = referenceData.rpcProviders.state;
   const providersError = referenceData.rpcProviders.error;
 
+  const sortedProviders = createMemo(() =>
+    [...providers()].sort(
+      (a, b) => a.order - b.order || a.name.localeCompare(b.name),
+    ),
+  );
+
+  const unmatchedAppRpcCount = createMemo(
+    () => applicationData.rpcs.data().filter((rpc) => rpc.providerId === null).length,
+  );
+
   const [providerModalOpen, setProviderModalOpen] = createSignal(false);
   const [newProviderName, setNewProviderName] = createSignal("");
+  const [newProviderPattern, setNewProviderPattern] = createSignal("");
   const [newProviderRateLimit, setNewProviderRateLimit] = createSignal("100");
-  const [createProviderError, setCreateProviderError] = createSignal<
-    string | null
-  >(null);
+  const [createProviderError, setCreateProviderError] = createSignal<string | null>(null);
   const [createProviderLoading, setCreateProviderLoading] = createSignal(false);
 
-  const [providerToDelete, setProviderToDelete] =
-    createSignal<RpcProviderSummary | null>(null);
-  const [deleteProviderError, setDeleteProviderError] = createSignal<
-    string | null
-  >(null);
+  const [providerToDelete, setProviderToDelete] = createSignal<RpcProviderSummary | null>(null);
+  const [deleteProviderError, setDeleteProviderError] = createSignal<string | null>(null);
   const [deleteProviderLoading, setDeleteProviderLoading] = createSignal(false);
 
   const [editProviderModalOpen, setEditProviderModalOpen] = createSignal(false);
-  const [providerToEdit, setProviderToEdit] =
-    createSignal<RpcProviderSummary | null>(null);
+  const [providerToEdit, setProviderToEdit] = createSignal<RpcProviderSummary | null>(null);
   const [editProviderName, setEditProviderName] = createSignal("");
+  const [editProviderPattern, setEditProviderPattern] = createSignal("");
   const [editProviderRateLimit, setEditProviderRateLimit] = createSignal("");
-  const [editProviderError, setEditProviderError] = createSignal<string | null>(
-    null,
-  );
+  const [editProviderError, setEditProviderError] = createSignal<string | null>(null);
   const [editProviderLoading, setEditProviderLoading] = createSignal(false);
+
+  const [dragProviderId, setDragProviderId] = createSignal<string | null>(null);
+  const [dragOverIndex, setDragOverIndex] = createSignal<number | null>(null);
+  const [reordering, setReordering] = createSignal(false);
+  const [reorderError, setReorderError] = createSignal<string | null>(null);
 
   const openProviderModal = () => {
     setCreateProviderError(null);
     setNewProviderName("");
+    setNewProviderPattern("");
     setNewProviderRateLimit("100");
     setProviderModalOpen(true);
   };
@@ -70,6 +85,7 @@ export default function ApplicationProvidersPage() {
     setEditProviderError(null);
     setProviderToEdit(provider);
     setEditProviderName(provider.name);
+    setEditProviderPattern(provider.addressPattern);
     setEditProviderRateLimit(String(provider.rateLimit));
     setEditProviderModalOpen(true);
   };
@@ -84,6 +100,13 @@ export default function ApplicationProvidersPage() {
     if (!deleteProviderLoading()) setProviderToDelete(null);
   };
 
+  const refreshProvidersAndRpcs = async () => {
+    await Promise.all([
+      referenceData.refreshRpcProviders(),
+      applicationData.refreshRpcs(),
+    ]);
+  };
+
   const handleCreateProvider = async (e: SubmitEvent) => {
     e.preventDefault();
     const token = auth.token;
@@ -95,6 +118,10 @@ export default function ApplicationProvidersPage() {
       if (!Number.isFinite(rateLimit) || rateLimit <= 0) {
         throw new Error("Rate limit must be a positive number.");
       }
+      const addressPattern = newProviderPattern();
+      if (!addressPattern.trim()) {
+        throw new Error("URL regex pattern is required.");
+      }
       const response = await fetch("/api/RpcProviders", {
         method: "POST",
         headers: {
@@ -104,6 +131,7 @@ export default function ApplicationProvidersPage() {
         body: JSON.stringify({
           name: newProviderName(),
           rateLimit,
+          addressPattern,
         }),
       });
       if (!response.ok) {
@@ -117,8 +145,9 @@ export default function ApplicationProvidersPage() {
       }
       setProviderModalOpen(false);
       setNewProviderName("");
+      setNewProviderPattern("");
       setNewProviderRateLimit("100");
-      await referenceData.refreshRpcProviders();
+      await refreshProvidersAndRpcs();
     } catch (err) {
       setCreateProviderError(
         err instanceof Error ? err.message : "Failed to create RPC provider",
@@ -152,9 +181,7 @@ export default function ApplicationProvidersPage() {
       if (providerToEdit()?.id === provider.id) {
         closeEditProviderModal();
       }
-      await referenceData.refreshRpcProviders();
-      // Refresh RPCs since deleting a provider also deletes its dependent RPCs
-      await applicationData.refreshRpcs();
+      await refreshProvidersAndRpcs();
     } catch (err) {
       setDeleteProviderError(
         err instanceof Error ? err.message : "Failed to delete RPC provider",
@@ -170,22 +197,28 @@ export default function ApplicationProvidersPage() {
     if (!token || !provider) return;
 
     const name = editProviderName();
-    const rateLimitStr = editProviderRateLimit();
     const validationError = validateName(name);
     if (validationError) {
       setEditProviderError(validationError);
       return;
     }
 
-    const rateLimit = Number(rateLimitStr);
+    const rateLimit = Number(editProviderRateLimit());
     if (!Number.isFinite(rateLimit) || rateLimit <= 0) {
       setEditProviderError("Rate limit must be a positive number.");
       return;
     }
 
+    const addressPattern = editProviderPattern();
+    if (!addressPattern.trim()) {
+      setEditProviderError("URL regex pattern is required.");
+      return;
+    }
+
     if (
       provider.name === name &&
-      provider.rateLimit === rateLimit
+      provider.rateLimit === rateLimit &&
+      provider.addressPattern === addressPattern
     ) {
       setEditProviderModalOpen(false);
       setProviderToEdit(null);
@@ -201,7 +234,7 @@ export default function ApplicationProvidersPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name, rateLimit }),
+        body: JSON.stringify({ name, rateLimit, addressPattern }),
       });
       if (!response.ok) {
         throw new Error(
@@ -214,7 +247,7 @@ export default function ApplicationProvidersPage() {
       }
       setEditProviderModalOpen(false);
       setProviderToEdit(null);
-      await referenceData.refreshRpcProviders();
+      await refreshProvidersAndRpcs();
     } catch (err) {
       setEditProviderError(
         err instanceof Error ? err.message : "Failed to update provider",
@@ -224,10 +257,44 @@ export default function ApplicationProvidersPage() {
     }
   };
 
+  const reorder = async (fromIndex: number, toIndex: number) => {
+    const token = auth.token;
+    const items = sortedProviders();
+    if (!token) return;
+    if (fromIndex === toIndex || fromIndex + 1 === toIndex) return;
+
+    const moved = items[fromIndex];
+    const without = items.filter((_, index) => index !== fromIndex);
+    const target = fromIndex < toIndex ? toIndex - 1 : toIndex;
+    const reordered = [...without.slice(0, target), moved, ...without.slice(target)];
+
+    setReordering(true);
+    setReorderError(null);
+    try {
+      await apiRequest(token, "PUT", "/api/RpcProviders/Order", {
+        body: { providerIds: reordered.map((provider) => provider.id) },
+        fallbackError: "Failed to reorder providers",
+      });
+      await refreshProvidersAndRpcs();
+    } catch (err) {
+      setReorderError(errorMessage(err, "Failed to reorder providers"));
+    } finally {
+      setReordering(false);
+      setDragProviderId(null);
+      setDragOverIndex(null);
+    }
+  };
+
+  const busy = () =>
+    createProviderLoading() ||
+    deleteProviderLoading() ||
+    editProviderLoading() ||
+    reordering();
+
   return (
     <>
       <div class="flex min-h-0 flex-1 flex-col gap-6">
-        <section class="flex min-h-0 flex-1 flex-col border border-b-border bg-b-field overflow-hidden">
+        <section class="flex min-h-0 flex-1 flex-col overflow-hidden border border-b-border bg-b-field">
           <div class="border-b border-b-border bg-b-paper/30 px-6 py-4">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div class="flex items-center gap-3">
@@ -239,7 +306,7 @@ export default function ApplicationProvidersPage() {
                     Global Providers
                   </h2>
                   <p class="text-xs font-bold uppercase tracking-widest text-b-ink/50">
-                    Available RPC providers across all applications
+                    Matched top-to-bottom against full RPC URLs; unmatched URLs fall back to Public
                   </p>
                 </div>
               </div>
@@ -248,9 +315,7 @@ export default function ApplicationProvidersPage() {
                 onClick={openProviderModal}
                 disabled={
                   providersState() === "pending" ||
-                  createProviderLoading() ||
-                  deleteProviderLoading() ||
-                  editProviderLoading() ||
+                  busy() ||
                   editProviderModalOpen()
                 }
                 class="btn btn-md btn-interactive btn-disabled btn-primary shrink-0"
@@ -260,7 +325,7 @@ export default function ApplicationProvidersPage() {
             </div>
           </div>
 
-          <div class="min-h-0 flex-1 overflow-y-auto">
+          <div class="min-h-0 flex-1 overflow-y-auto p-6">
             <Show when={providersState() === "pending"}>
               <div class="flex items-center justify-center gap-3 py-8 text-xs font-bold uppercase tracking-widest text-b-ink/80">
                 <LoadingSpinner class="size-4" />
@@ -275,100 +340,190 @@ export default function ApplicationProvidersPage() {
               </div>
             </Show>
 
-            <Show when={providersError()}>
-              <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
-                {providersError()!.message}
-              </p>
+            <Show when={providersError() ?? (reorderError() ? new Error(reorderError()!) : null)}>
+              {(error) => (
+                <p class="mb-4 border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
+                  {error().message}
+                </p>
+              )}
             </Show>
 
             <Show
               when={
                 !providersError() &&
-                (providersState() === "ready" ||
-                  providersState() === "refreshing") &&
-                providers().length > 0
+                (providersState() === "ready" || providersState() === "refreshing")
               }
             >
-                  <div class="flex flex-col gap-3">
-                    <For each={providers()}>
-                      {(provider) => {
-                        const isDeleting = () =>
-                          providerToDelete()?.id === provider.id;
+              <div class="flex flex-col gap-4">
+                <Show
+                  when={sortedProviders().length > 0}
+                  fallback={
+                    <div class="flex flex-col items-center justify-center gap-3 border border-b-border/50 bg-b-paper/20 py-8">
+                      <EmptyStateIcon class="size-10 text-b-ink/20" />
+                      <p class="text-sm font-semibold uppercase tracking-wider text-b-ink/50">
+                        No URL pattern providers yet. All RPCs currently fall back to Public.
+                      </p>
+                    </div>
+                  }
+                >
+                  <div
+                    class="flex flex-col gap-2"
+                    onDragOver={(event) => {
+                      if (!dragProviderId()) return;
+                      event.preventDefault();
+                      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+                      const items = [
+                        ...event.currentTarget.querySelectorAll<HTMLElement>(
+                          "[data-provider-sort-item]",
+                        ),
+                      ];
+                      const index = items.findIndex((item) => {
+                        const rect = item.getBoundingClientRect();
+                        return event.clientY < rect.top + rect.height / 2;
+                      });
+                      setDragOverIndex(index === -1 ? items.length : index);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const fromIndex = sortedProviders().findIndex(
+                        (provider) => provider.id === dragProviderId(),
+                      );
+                      const toIndex = dragOverIndex();
+                      if (fromIndex === -1 || toIndex === null) return;
+                      void reorder(fromIndex, toIndex);
+                    }}
+                  >
+                    <For each={sortedProviders()}>
+                      {(provider, index) => {
+                        const isDeleting = () => providerToDelete()?.id === provider.id;
+                        const isDragging = () => dragProviderId() === provider.id;
                         return (
-                          <div class="flex flex-col gap-3 border border-b-border bg-b-paper/40 p-4 shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors hover:border-b-border-hover sm:flex-row sm:items-center sm:justify-between">
-                            <div class="min-w-0 flex-1">
-                              <div class="flex items-center gap-2">
-                                <span class="font-['Anton',sans-serif] text-lg tracking-wide text-b-ink">
-                                  {provider.name}
-                                </span>
+                          <>
+                            <Show when={dragOverIndex() === index()}>
+                              <div class="h-0.5 bg-b-accent" />
+                            </Show>
+                            <div
+                              data-provider-sort-item
+                              draggable={!busy()}
+                              onDragStart={(event) => {
+                                event.dataTransfer?.setData("text/plain", provider.id);
+                                if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+                                setDragProviderId(provider.id);
+                              }}
+                              onDragEnd={() => {
+                                setDragProviderId(null);
+                                setDragOverIndex(null);
+                              }}
+                              class={`flex flex-col gap-3 border border-b-border bg-b-paper/40 p-4 shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors hover:border-b-border-hover sm:flex-row sm:items-center sm:justify-between ${
+                                isDragging() ? "opacity-40" : ""
+                              }`}
+                            >
+                              <div class="flex min-w-0 flex-1 items-start gap-3">
+                                <div class="flex shrink-0 items-center gap-2 pt-1">
+                                  <span
+                                    class={`select-none text-sm leading-none ${
+                                      !busy()
+                                        ? "cursor-grab text-b-ink/25 hover:text-b-ink/60"
+                                        : "text-b-ink/10"
+                                    }`}
+                                    title="Drag to change match priority"
+                                  >
+                                    ⠿
+                                  </span>
+                                  <span class="w-5 text-xs font-bold text-b-accent">
+                                    {index() + 1}
+                                  </span>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                  <div class="flex flex-wrap items-center gap-2.5">
+                                    <span class="font-['Anton',sans-serif] text-lg tracking-wide text-b-ink">
+                                      {provider.name}
+                                    </span>
+                                    <code
+                                      class="max-w-full truncate border border-b-border bg-b-paper px-2 py-0.5 font-mono text-xs text-b-ink/75"
+                                      title={provider.addressPattern}
+                                    >
+                                      /{provider.addressPattern}/i
+                                    </code>
+                                  </div>
+                                  <div class="mt-2 flex items-center gap-4 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
+                                    <span class="inline-flex items-center gap-1">
+                                      <LightningIcon class="size-3.5" />
+                                      {provider.rateLimit} req/s
+                                    </span>
+                                    <span class="inline-flex items-center gap-1">
+                                      <RpcIcon class="size-3.5" />
+                                      {provider.rpcCount} RPC{provider.rpcCount === 1 ? "" : "s"}
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
-                              <div class="mt-2 flex items-center gap-4 text-xs font-semibold uppercase tracking-wider text-b-ink/50">
-                                <span class="inline-flex items-center gap-1">
-                                  <LightningIcon class="size-3.5" />
-                                  {provider.rateLimit} req/s
-                                </span>
-                                <span class="inline-flex items-center gap-1">
-                                  <RpcIcon class="size-3.5" />
-                                  {provider.rpcCount} RPCs
-                                </span>
-                              </div>
-                            </div>
-                            <div class="flex shrink-0 items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openEditProviderModal(provider)}
-                                disabled={
-                                  createProviderLoading() ||
-                                  deleteProviderLoading() ||
-                                  isDeleting()
-                                }
-                                class="btn btn-sm btn-interactive btn-disabled btn-secondary shrink-0"
-                                title="Edit provider"
-                              >
-                                <PencilIcon class="size-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDeleteProviderError(null);
-                                  setProviderToDelete(provider);
-                                }}
-                                disabled={
-                                  createProviderLoading() ||
-                                  deleteProviderLoading() ||
-                                  editProviderModalOpen()
-                                }
-                                class="btn btn-sm btn-interactive btn-disabled btn-danger shrink-0"
-                                title="Delete provider"
-                              >
-                                <Show
-                                  when={isDeleting()}
-                                  fallback={<TrashIcon class="size-4" />}
+                              <div class="flex shrink-0 items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditProviderModal(provider)}
+                                  disabled={busy() || isDeleting()}
+                                  class="btn btn-sm btn-interactive btn-disabled btn-secondary shrink-0"
+                                  title="Edit provider"
                                 >
-                                  <LoadingSpinner class="size-4" />
-                                </Show>
-                              </button>
+                                  <PencilIcon class="size-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteProviderError(null);
+                                    setProviderToDelete(provider);
+                                  }}
+                                  disabled={busy() || editProviderModalOpen()}
+                                  class="btn btn-sm btn-interactive btn-disabled btn-danger shrink-0"
+                                  title="Delete provider"
+                                >
+                                  <Show
+                                    when={isDeleting()}
+                                    fallback={<TrashIcon class="size-4" />}
+                                  >
+                                    <LoadingSpinner class="size-4" />
+                                  </Show>
+                                </button>
+                              </div>
                             </div>
-                          </div>
+                          </>
                         );
                       }}
                     </For>
+                    <Show when={dragOverIndex() === sortedProviders().length}>
+                      <div class="h-0.5 bg-b-accent" />
+                    </Show>
                   </div>
-            </Show>
+                </Show>
 
-            <Show
-              when={
-                !providersError() &&
-                (providersState() === "ready" ||
-                  providersState() === "refreshing") &&
-                providers().length === 0
-              }
-            >
-              <div class="flex flex-col items-center justify-center gap-3 py-8 border border-b-border/50 bg-b-paper/20">
-                <EmptyStateIcon class="size-10 text-b-ink/20" />
-                <p class="text-sm font-semibold uppercase tracking-wider text-b-ink/50">
-                  No providers available.
-                </p>
+                <div class="border-t border-b-border/60 pt-4">
+                  <div
+                    class={`border p-4 ${
+                      unmatchedAppRpcCount() > 0
+                        ? "border-amber-500/40 bg-amber-500/5"
+                        : "border-dashed border-b-border bg-b-paper/20"
+                    }`}
+                  >
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <span class="font-['Anton',sans-serif] text-lg tracking-wide text-b-ink">
+                        Public
+                      </span>
+                      <span class="border border-b-border bg-b-paper px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/60">
+                        Built-in fallback
+                      </span>
+                    </div>
+                    <p class="mt-1 text-xs text-b-ink/45">
+                      Any RPC URL not matched by a provider pattern above falls back to Public (5 req/s).
+                    </p>
+                    <Show when={unmatchedAppRpcCount() > 0}>
+                      <p class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-300">
+                        <WarningIcon class="size-3.5" />
+                        {unmatchedAppRpcCount()} unmatched RPC{unmatchedAppRpcCount() === 1 ? "" : "s"} in this application
+                      </p>
+                    </Show>
+                  </div>
+                </div>
               </div>
             </Show>
           </div>
@@ -405,13 +560,39 @@ export default function ApplicationProvidersPage() {
               pattern={nameValidationPattern}
               value={newProviderName()}
               onInput={(e) => setNewProviderName(e.currentTarget.value)}
-              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-              placeholder="MY_PROVIDER"
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none transition-all duration-200 placeholder:text-b-ink/25 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
+              placeholder="RouteMesh Economy"
               title={nameValidationHint}
               autocomplete="off"
             />
             <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
               {nameValidationHint}
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label
+              for="new-provider-pattern"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
+            >
+              URL Regex Pattern
+            </label>
+            <input
+              id="new-provider-pattern"
+              type="text"
+              required
+              value={newProviderPattern()}
+              onInput={(e) => {
+                setNewProviderPattern(e.currentTarget.value);
+                setCreateProviderError(null);
+              }}
+              class="h-11 w-full border border-b-border bg-b-paper px-4 font-mono text-sm text-b-ink outline-none transition-all duration-200 placeholder:text-b-ink/25 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
+              placeholder="routeme\.sh/.*/your-eco-key"
+              autocomplete="off"
+              spellcheck={false}
+            />
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              {addressPatternHint}
             </p>
           </div>
 
@@ -429,10 +610,8 @@ export default function ApplicationProvidersPage() {
               min={1}
               step={1}
               value={newProviderRateLimit()}
-              onInput={(e) =>
-                setNewProviderRateLimit(e.currentTarget.value)
-              }
-              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+              onInput={(e) => setNewProviderRateLimit(e.currentTarget.value)}
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none transition-all duration-200 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
             />
           </div>
 
@@ -504,13 +683,39 @@ export default function ApplicationProvidersPage() {
                 setEditProviderName(e.currentTarget.value);
                 setEditProviderError(null);
               }}
-              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink placeholder:text-b-ink/25 outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
-              placeholder="MY_PROVIDER"
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none transition-all duration-200 placeholder:text-b-ink/25 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
+              placeholder="RouteMesh Economy"
               title={nameValidationHint}
               autocomplete="off"
             />
             <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
               {nameValidationHint}
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label
+              for="edit-provider-pattern"
+              class="text-xs font-bold uppercase tracking-widest text-b-ink/70"
+            >
+              URL Regex Pattern
+            </label>
+            <input
+              id="edit-provider-pattern"
+              type="text"
+              required
+              value={editProviderPattern()}
+              onInput={(e) => {
+                setEditProviderPattern(e.currentTarget.value);
+                setEditProviderError(null);
+              }}
+              class="h-11 w-full border border-b-border bg-b-paper px-4 font-mono text-sm text-b-ink outline-none transition-all duration-200 placeholder:text-b-ink/25 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
+              placeholder="routeme\.sh/.*/your-eco-key"
+              autocomplete="off"
+              spellcheck={false}
+            />
+            <p class="text-xs font-semibold uppercase tracking-wider text-b-ink/40">
+              {addressPatternHint}
             </p>
           </div>
 
@@ -532,7 +737,7 @@ export default function ApplicationProvidersPage() {
                 setEditProviderRateLimit(e.currentTarget.value);
                 setEditProviderError(null);
               }}
-              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20 hover:border-b-border-hover transition-all duration-200"
+              class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none transition-all duration-200 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
             />
           </div>
 
@@ -590,12 +795,12 @@ export default function ApplicationProvidersPage() {
           {providerToDelete()!.rpcCount > 0 && (
             <>
               {" "}
-              This will also delete{" "}
+              Its{" "}
               <span class="font-bold text-b-ink">
-                {providerToDelete()!.rpcCount} endpoint
+                {providerToDelete()!.rpcCount} matched endpoint
                 {providerToDelete()!.rpcCount === 1 ? "" : "s"}
               </span>{" "}
-              depending on this provider.
+              will be kept and re-matched against the remaining providers (or fall back to Public).
             </>
           )}{" "}
           This cannot be undone.

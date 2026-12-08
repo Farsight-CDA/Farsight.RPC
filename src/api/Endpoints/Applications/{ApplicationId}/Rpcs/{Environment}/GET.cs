@@ -25,6 +25,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
         RpcEndpoint[] Rpcs,
         PublicRpc[] PublicRpcs,
         PublicRpcsStatus PublicRpcsStatus,
+        Dictionary<Guid, Guid> ProviderIdByRpcId,
         Dictionary<Guid, Guid[]> TagIdsByRpcId,
         Dictionary<Guid, Guid[]> InvalidTagIdsByRpcId,
         Dictionary<Guid, ProbeSummary> LastProbeByRpcId
@@ -67,6 +68,16 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .ThenBy(rpc => rpc.Id)
             .ToArrayAsync(ct);
 
+        var providers = await dbContext.RpcProviders
+            .AsNoTracking()
+            .ToArrayAsync(ct);
+
+        var providerMatcher = new RpcProviderMatcher(providers);
+        var providerIdByRpcId = rpcs
+            .Select(rpc => (rpc.Id, Provider: providerMatcher.Resolve(rpc.Address)))
+            .Where(static entry => entry.Provider is not null)
+            .ToDictionary(static entry => entry.Id, static entry => entry.Provider!.Id);
+
         var tags = (await dbContext.RpcTags
             .AsNoTracking()
             .IncludeResolutionData()
@@ -106,6 +117,6 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 static rpc => rpc.Id,
                 static rpc => new ProbeSummary(rpc.LastProbe!.ProbedAt, rpc.LastProbe.Capabilities, rpc.LastProbe.EthGetLogsLimit));
 
-        await Send.OkAsync(new Response(rpcs, publicRpcs, publicRpcsState.Status, tagIdsByRpcId, invalidTagIdsByRpcId, lastProbeByRpcId), ct);
+        await Send.OkAsync(new Response(rpcs, publicRpcs, publicRpcsState.Status, providerIdByRpcId, tagIdsByRpcId, invalidTagIdsByRpcId, lastProbeByRpcId), ct);
     }
 }

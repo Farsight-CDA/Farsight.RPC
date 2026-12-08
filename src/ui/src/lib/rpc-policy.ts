@@ -5,7 +5,36 @@ import type {
   RpcCheckSeverity,
   RpcTagCondition,
 } from "./application-data";
+import type { RpcProviderSummary } from "./reference-data";
 import { formatRpcCapability } from "./rpc-capabilities";
+
+// Mirrors the server's RpcProviderMatcher for pre-save previews: providers are checked in
+// priority order against the full normalized URL, falling back to null (Public) when none match.
+export function resolveProvider(
+  address: string,
+  providers: readonly RpcProviderSummary[],
+): RpcProviderSummary | null {
+  let uri: string;
+  try {
+    uri = new URL(address.trim()).href;
+  } catch {
+    return null;
+  }
+
+  const ordered = [...providers].sort(
+    (a, b) => a.order - b.order || a.id.localeCompare(b.id),
+  );
+  for (const provider of ordered) {
+    try {
+      if (new RegExp(provider.addressPattern, "i").test(uri)) {
+        return provider;
+      }
+    } catch {
+      // Patterns using .NET-only syntax are ignored in the client-side preview.
+    }
+  }
+  return null;
+}
 
 export function conditionMatches(
   condition: RpcTagCondition,

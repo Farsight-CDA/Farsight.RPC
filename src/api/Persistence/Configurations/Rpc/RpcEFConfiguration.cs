@@ -11,7 +11,6 @@ public sealed class RpcEFConfiguration : IEntityTypeConfiguration<RpcEndpoint>
     {
         entity.HasKey(x => x.Id);
         entity.HasIndex(x => new { x.ApplicationId, x.EnvironmentId });
-        entity.HasIndex(x => x.ProviderId);
         entity.HasIndex(x => x.EnvironmentId);
         entity.HasIndex(x => new { x.ApplicationId, x.EnvironmentId, x.Chain, x.Address }).IsUnique();
         entity.HasIndex(x => new { x.ApplicationId, x.EnvironmentId, x.Chain, x.Order }).IsUnique();
@@ -25,7 +24,6 @@ public sealed class RpcEFConfiguration : IEntityTypeConfiguration<RpcEndpoint>
         entity.Property(x => x.Address);
 
         entity.Property(x => x.ApplicationId);
-        entity.Property(x => x.ProviderId);
         entity.PrimitiveCollection(x => x.Capabilities)
             .HasColumnType("integer[]")
             .HasDefaultValue(Array.Empty<RpcCapability>())

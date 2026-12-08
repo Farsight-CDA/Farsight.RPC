@@ -75,9 +75,12 @@ export default function RpcRow(props: RpcRowProps) {
   let tagsCell: HTMLDivElement | undefined;
 
   const address = createMemo(() => splitAddress(props.rpc.address));
-  const providerName = () =>
-    props.providers.find((provider) => provider.id === props.rpc.providerId)?.name ??
-    "Unknown";
+  const provider = () =>
+    props.rpc.providerId
+      ? (props.providers.find((item) => item.id === props.rpc.providerId) ?? null)
+      : null;
+  const providerName = () => provider()?.name ?? "Public";
+  const isFallbackProvider = () => provider() === null;
 
   const validTags = () =>
     props.rpc.tagIds
@@ -226,8 +229,20 @@ export default function RpcRow(props: RpcRowProps) {
         <span class={`text-b-ink/40 transition-transform ${expanded() ? "" : "-rotate-90"}`}>
           <ChevronDownIcon class="size-3.5" />
         </span>
-        <span class="truncate text-xs font-semibold text-b-ink/60" title={providerName()}>
-          {providerName()}
+        <span
+          class={`flex min-w-0 items-center gap-1 text-xs font-semibold ${
+            isFallbackProvider() ? "text-amber-300/90" : "text-b-ink/60"
+          }`}
+          title={
+            isFallbackProvider()
+              ? "No provider regex matched this URL — falling back to Public"
+              : providerName()
+          }
+        >
+          <Show when={isFallbackProvider()}>
+            <WarningIcon class="size-3 shrink-0" />
+          </Show>
+          <span class="truncate">{providerName()}</span>
         </span>
         <span class="group/endpoint flex min-w-0 items-center gap-2 text-xs">
           <span

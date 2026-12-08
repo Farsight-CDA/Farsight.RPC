@@ -67,22 +67,20 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
 
         var tagsByRpcId = RpcTagResolution.ResolveTagsByRpcId(tags, rpcs);
 
-        var providerIds = rpcs
-            .Select(rpc => rpc.ProviderId)
-            .Distinct()
-            .ToArray();
-
-        var providers = (await dbContext.RpcProviders
+        var allProviders = await dbContext.RpcProviders
             .AsNoTracking()
-            .Where(provider => providerIds.Contains(provider.Id))
-            .OrderBy(provider => provider.Name)
-            .Select(provider => new RpcProviderDto(
-                provider.Id,
-                provider.Name,
-                provider.RateLimit
-            ))
-            .ToArrayAsync(ct))
-            .AsImmutable();
+            .ToArrayAsync(ct);
+
+        var providerMatcher = new RpcProviderMatcher(allProviders);
+        var providersByRpcId = rpcs.ToDictionary(static rpc => rpc.Id, rpc => providerMatcher.Resolve(rpc.Address));
+
+        var providers = providersByRpcId.Values
+            .Select(static provider => provider is null
+                ? RpcProviderMatcher.PublicFallback
+                : new RpcProviderDto(provider.Id, provider.Name, provider.RateLimit))
+            .DistinctBy(static provider => provider.Id)
+            .OrderBy(static provider => provider.Name, StringComparer.OrdinalIgnoreCase)
+            .ToImmutableArray();
 
         var errorGroups = (await dbContext.RpcErrorGroups
             .AsNoTracking()
@@ -96,7 +94,14 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
 
         var responseRpcs = rpcs
             .GroupBy(rpc => rpc.Chain)
-            .ToDictionary(group => group.Key, group => group.Select(rpc => MapRpc(rpc, tagsByRpcId[rpc.Id])).ToImmutableArray());
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(rpc => MapRpc(
+                    rpc,
+                    providersByRpcId[rpc.Id]?.Id ?? RpcProviderMatcher.PublicFallback.Id,
+                    tagsByRpcId[rpc.Id]
+                )).ToImmutableArray()
+            );
 
         var publicRpcsState = environment.EnablePublicRpcs
             ? publicRpcRegistry.State
@@ -120,12 +125,12 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
         ), ct);
     }
 
-    private static RpcEndpointDto MapRpc(RpcEndpoint rpc, IEnumerable<RpcTag> tags)
+    private static RpcEndpointDto MapRpc(RpcEndpoint rpc, Guid providerId, IEnumerable<RpcTag> tags)
         => new()
         {
             Id = rpc.Id,
             Address = rpc.Address,
-            ProviderId = rpc.ProviderId,
+            ProviderId = providerId,
             Capabilities = rpc.Capabilities,
             EthGetLogsLimit = rpc.EthGetLogsLimit,
             Order = rpc.Order,

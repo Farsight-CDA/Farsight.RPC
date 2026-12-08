@@ -12,14 +12,9 @@ public sealed class RpcEndpoint
 
     public required Uri Address { get; init; }
 
-    public required Guid ProviderId { get; set; }
     public required RpcCapability[] Capabilities { get; set; }
     public required ulong? EthGetLogsLimit { get; set; }
     public required int Order { get; set; }
-
-    //Navigation Property
-    [JsonIgnore]
-    public RpcProvider? Provider { get; private set; } = null;
 
     public required Guid ApplicationId { get; init; }
     //Navigation Property

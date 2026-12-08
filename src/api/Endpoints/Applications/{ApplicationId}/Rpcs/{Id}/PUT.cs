@@ -4,7 +4,6 @@ using Farsight.Rpc.Types;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Farsight.Rpc.Api.Endpoints.Applications.Rpcs;
 
@@ -13,7 +12,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     public sealed record Request(
         [property: RouteParam] Guid ApplicationId,
         [property: RouteParam] Guid RpcId,
-        Guid? ProviderId,
         RpcCapability[]? Capabilities,
         ulong? EthGetLogsLimit
     );
@@ -22,12 +20,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     {
         public Validator()
         {
-            When(
-                x => x.ProviderId is not null,
-                () => RuleFor(x => x.ProviderId)
-                    .NotEmpty()
-                    .WithMessage("Provider must not be empty."));
-
             When(
                 x => x.Capabilities is not null,
                 () =>
@@ -71,11 +63,6 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             ThrowError("RPC not found.", 404);
         }
 
-        if(req.ProviderId is Guid providerId)
-        {
-            rpc.ProviderId = providerId;
-        }
-
         if(req.Capabilities is { } capabilities)
         {
             rpc.Capabilities = capabilities;
@@ -101,18 +88,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             ThrowError("eth_getLogs limit must be null without the GetLogs capability.", 400);
         }
 
-        try
-        {
-            await dbContext.SaveChangesAsync(ct);
-        }
-        catch(DbUpdateException ex) when(ex.InnerException is PostgresException
-        {
-            SqlState: PostgresErrorCodes.ForeignKeyViolation,
-            ConstraintName: "FK_Rpcs_RpcProviders_ProviderId",
-        })
-        {
-            ThrowError("RPC provider not found.", 404);
-        }
+        await dbContext.SaveChangesAsync(ct);
 
         await Send.NoContentAsync(ct);
     }

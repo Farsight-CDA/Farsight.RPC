@@ -184,14 +184,9 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.Property<int>("Order")
                         .HasColumnType("integer");
 
-                    b.Property<Guid>("ProviderId")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
                     b.HasIndex("EnvironmentId");
-
-                    b.HasIndex("ProviderId");
 
                     b.HasIndex("ApplicationId", "EnvironmentId");
 
@@ -346,10 +341,17 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AddressPattern")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
                         .UseCollation("name_case_insensitive");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
 
                     b.Property<int>("RateLimit")
                         .HasColumnType("integer");
@@ -357,6 +359,9 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("Order")
                         .IsUnique();
 
                     b.ToTable("RpcProviders", (string)null);
@@ -702,17 +707,9 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Farsight.Rpc.Api.Persistence.Entities.RpcProvider", "Provider")
-                        .WithMany("Rpcs")
-                        .HasForeignKey("ProviderId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
                     b.Navigation("Application");
 
                     b.Navigation("Environment");
-
-                    b.Navigation("Provider");
                 });
 
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcProbe", b =>
@@ -840,11 +837,6 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Rpc.RpcTag", b =>
                 {
                     b.Navigation("Conditions");
-                });
-
-            modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.RpcProvider", b =>
-                {
-                    b.Navigation("Rpcs");
                 });
 
             modelBuilder.Entity("Farsight.Rpc.Api.Persistence.Entities.Wallet", b =>

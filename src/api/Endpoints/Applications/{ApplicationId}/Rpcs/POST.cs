@@ -18,7 +18,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         Guid EnvironmentId,
         string Chain,
         Uri Address,
-        Guid ProviderId,
         RpcCapability[] Capabilities,
         ulong? EthGetLogsLimit,
         int Order
@@ -37,10 +36,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 
             RuleFor(x => x.Address)
                 .ApplyRpcAddressValidation();
-
-            RuleFor(x => x.ProviderId)
-                .NotEmpty()
-                .WithMessage("Provider is required.");
 
             RuleFor(x => x.Capabilities)
                 .NotNull()
@@ -84,7 +79,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                     environment.ApplicationId == req.ApplicationId &&
                     environment.Id == req.EnvironmentId &&
                     environment.Chains.Contains(req.Chain)),
-                ProviderExists = dbContext.RpcProviders.Any(provider => provider.Id == req.ProviderId),
                 RpcConflict = dbContext.Rpcs.Any(rpc =>
                     rpc.ApplicationId == req.ApplicationId &&
                     rpc.EnvironmentId == req.EnvironmentId &&
@@ -108,11 +102,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ThrowError("Chain is not enabled for this environment.");
         }
 
-        if(!validation.ProviderExists)
-        {
-            ThrowError("RPC provider not found.", 404);
-        }
-
         if(validation.RpcConflict)
         {
             ThrowError("RPC endpoint or order conflicts with an existing RPC for this chain and environment.", 409);
@@ -126,7 +115,6 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             EnvironmentId = req.EnvironmentId,
             Chain = req.Chain,
             Address = req.Address,
-            ProviderId = req.ProviderId,
             Capabilities = req.Capabilities,
             EthGetLogsLimit = req.EthGetLogsLimit,
             Order = req.Order,

@@ -159,8 +159,10 @@ export default function ApplicationRpcsPage() {
   let tagFilterButton: HTMLButtonElement | undefined;
   let capabilityFilterButton: HTMLButtonElement | undefined;
 
-  const providerName = (providerId: string) =>
-    providers().find((provider) => provider.id === providerId)?.name ?? "";
+  const providerName = (providerId: string | null) =>
+    providerId === null
+      ? "Public"
+      : (providers().find((provider) => provider.id === providerId)?.name ?? "Public");
 
   const filtersActive = () =>
     query().trim() !== "" || tagFilter() !== null || capabilityFilter() !== null;

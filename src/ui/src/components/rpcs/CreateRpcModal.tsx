@@ -4,7 +4,6 @@ import Modal from "../Modal";
 import RpcTagChip from "../RpcTagChip";
 import LoadingSpinner from "../LoadingSpinner";
 import CheckmarkIcon from "../icons/CheckmarkIcon";
-import ChevronDownIcon from "../icons/ChevronDownIcon";
 import WarningIcon from "../icons/WarningIcon";
 import CapabilityList from "./CapabilityList";
 import { useAuth } from "../../lib/auth";
@@ -14,10 +13,10 @@ import {
   type ApplicationRpcCheck,
   type ApplicationRpcTag,
 } from "../../lib/application-data";
-import type { RpcProviderSummary } from "../../lib/reference-data";
+import { useReferenceData, type RpcProviderSummary } from "../../lib/reference-data";
 import { apiRequest, errorMessage } from "../../lib/api";
 import type { RpcCapabilityError } from "../../lib/rpc-capabilities";
-import { evaluateChainChecks, resolveTags } from "../../lib/rpc-policy";
+import { evaluateChainChecks, resolveProvider, resolveTags } from "../../lib/rpc-policy";
 
 type ProbeResult = {
   chainId: number;
@@ -60,13 +59,13 @@ function isRpcAddress(value: string): boolean {
 }
 
 // RPCs are created from a probe: the detected capabilities are stored as they are and can be
-// overridden afterwards, so a typo in the address never needs a create-then-delete cycle.
+// overridden afterwards, while the provider is always resolved automatically from the URL.
 export default function CreateRpcModal(props: CreateRpcModalProps) {
   const auth = useAuth();
+  const referenceData = useReferenceData();
   const applicationData = useApplicationData();
 
   const [address, setAddress] = createSignal("");
-  const [providerId, setProviderId] = createSignal("");
   const [probing, setProbing] = createSignal(false);
   const [result, setResult] = createSignal<ProbeResult | null>(null);
   const [probeError, setProbeError] = createSignal<string | null>(null);
@@ -79,12 +78,15 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
       (open) => {
         if (!open) return;
         setAddress("");
-        setProviderId("");
         setResult(null);
         setProbeError(null);
         setCreateError(null);
       },
     ),
+  );
+
+  const detectedProvider = createMemo(() =>
+    resolveProvider(address(), props.providers),
   );
 
   const close = () => {
@@ -113,13 +115,6 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
         signal: controller.signal,
       });
       setResult((await response.json()) as ProbeResult);
-      if (!providerId()) {
-        const host = new URL(value).host.toLowerCase();
-        const inferred = props.providers.find((provider) =>
-          host.includes(provider.name.toLowerCase()),
-        );
-        if (inferred) setProviderId(inferred.id);
-      }
     } catch (err) {
       setProbeError(
         err instanceof DOMException && err.name === "AbortError"
@@ -141,7 +136,7 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
     const token = auth.token;
     const applicationId = applicationData.applicationId();
     const probed = result();
-    if (!token || !applicationId || !probed || !providerId() || missingLimit()) return;
+    if (!token || !applicationId || !probed || missingLimit()) return;
 
     setCreating(true);
     setCreateError(null);
@@ -151,7 +146,6 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
           environmentId: props.environmentId,
           chain: props.chain,
           address: address().trim(),
-          providerId: providerId(),
           capabilities: probed.capabilities,
           ethGetLogsLimit: probed.capabilities.includes("GetLogs") ? probed.ethGetLogsLimit : null,
           order: props.environmentRpcs
@@ -160,7 +154,10 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
         },
         fallbackError: "Failed to create RPC",
       });
-      await applicationData.refreshRpcs();
+      await Promise.all([
+        applicationData.refreshRpcs(),
+        referenceData.refreshRpcProviders(),
+      ]);
       props.onCreated();
     } catch (err) {
       setCreateError(errorMessage(err, "Failed to create RPC"));
@@ -178,7 +175,7 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
       environmentId: props.environmentId,
       chain: props.chain,
       address: address(),
-      providerId: providerId(),
+      providerId: detectedProvider()?.id ?? null,
       applicationId: applicationData.applicationId() ?? "",
       capabilities: probed.capabilities,
       ethGetLogsLimit: probed.ethGetLogsLimit,
@@ -323,37 +320,32 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
 
               <div class="grid gap-6 sm:grid-cols-2">
                 <div>
-                  <label for="new-rpc-provider" class={label}>
-                    Provider
-                  </label>
+                  <p class={label}>Detected provider</p>
                   <Show
-                    when={props.providers.length > 0}
+                    when={detectedProvider()}
                     fallback={
-                      <A href={props.providersHref} class="text-xs text-b-accent hover:underline">
-                        Create a provider first
-                      </A>
+                      <div class="border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-300">
+                        <p class="flex items-center gap-1.5 font-bold uppercase tracking-wider">
+                          <WarningIcon class="size-3.5 shrink-0" />
+                          Public (fallback)
+                        </p>
+                        <p class="mt-1 text-[0.65rem] leading-relaxed text-amber-200/80">
+                          No provider regex matched this URL.{" "}
+                          <A href={props.providersHref} class="underline hover:text-amber-100">
+                            Manage provider patterns
+                          </A>
+                        </p>
+                      </div>
                     }
                   >
-                    <div class="relative">
-                      <select
-                        id="new-rpc-provider"
-                        value={providerId()}
-                        onChange={(event) => setProviderId(event.currentTarget.value)}
-                        class="h-10 w-full cursor-pointer appearance-none border border-b-border bg-b-paper px-3 pr-8 text-sm font-semibold text-b-ink outline-none transition-colors hover:border-b-border-hover focus-visible:border-b-accent/50"
-                      >
-                        <option value="" disabled class="bg-b-field">
-                          Select a provider
-                        </option>
-                        <For each={props.providers}>
-                          {(provider) => (
-                            <option value={provider.id} class="bg-b-field">
-                              {provider.name}
-                            </option>
-                          )}
-                        </For>
-                      </select>
-                      <ChevronDownIcon class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-b-ink/50" />
-                    </div>
+                    {(provider) => (
+                      <div class="flex items-center justify-between gap-2 border border-b-border bg-b-paper px-3 py-2 text-sm font-semibold text-b-ink">
+                        <span class="truncate">{provider().name}</span>
+                        <span class="shrink-0 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/40">
+                          {provider().rateLimit} req/s
+                        </span>
+                      </div>
+                    )}
                   </Show>
                 </div>
 
@@ -409,7 +401,7 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
         <button
           type="button"
           onClick={() => void create()}
-          disabled={creating() || probing() || !result() || !providerId() || missingLimit()}
+          disabled={creating() || probing() || !result() || missingLimit()}
           class="btn btn-md btn-interactive btn-disabled btn-primary"
         >
           <Show when={creating()}>

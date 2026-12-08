@@ -1,6 +1,7 @@
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
+using Farsight.Rpc.Api.Services;
 using FastEndpoints;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -13,15 +14,25 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
     public sealed record Request(
         [property: RouteParam] Guid RpcProviderId,
         string Name,
-        int RateLimit
+        int RateLimit,
+        string AddressPattern
     );
 
     public sealed class Validator : Validator<Request>
     {
         public Validator()
         {
-            RuleFor(x => x.Name).ApplyNameValidation();
-            RuleFor(x => x.RateLimit).GreaterThan(0);
+            RuleFor(x => x.Name)
+                .ApplyNameValidation()
+                .Must(static name => !String.Equals(name, RpcProviderMatcher.PublicFallback.Name, StringComparison.OrdinalIgnoreCase))
+                .WithMessage($"'{RpcProviderMatcher.PublicFallback.Name}' is reserved for the built-in fallback provider.");
+
+            RuleFor(x => x.RateLimit)
+                .Cascade(CascadeMode.Stop)
+                .GreaterThan(0)
+                .WithMessage("Rate limit must be greater than 0.");
+
+            RuleFor(x => x.AddressPattern).ApplyAddressPatternValidation();
         }
     }
 
@@ -48,6 +59,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 
         rpcProvider.Name = req.Name;
         rpcProvider.RateLimit = req.RateLimit;
+        rpcProvider.AddressPattern = req.AddressPattern;
 
         try
         {

@@ -19,17 +19,9 @@ public static class WalletAddressFormatter
         };
 
     private static string FormatEvmAddress(ReadOnlySpan<byte> publicKey)
-    {
-        if(publicKey.Length != 64)
-        {
-            throw new ArgumentException("EVM formatting requires a 64-byte Secp256k1 public key (X || Y).", nameof(publicKey));
-        }
-
-        Span<byte> hash = stackalloc byte[32];
-        return !Keccak256.TryHashData(publicKey, hash)
-            ? throw new InvalidOperationException("Failed to hash the EVM public key.")
-            : Address.FromBytes(hash[^Address.BYTES_LENGTH..]).ToEIP55String();
-    }
+        => publicKey.Length != 64
+            ? throw new ArgumentException("EVM formatting requires a 64-byte Secp256k1 public key (X || Y).", nameof(publicKey))
+            : Address.FromRightAligned(Keccak256.HashData(publicKey)).ToEIP55String();
 
     private static string FormatCosmosAddress(ReadOnlySpan<byte> publicKey)
     {

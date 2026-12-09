@@ -22,7 +22,6 @@ public sealed class DebugJsTracersCheck() : RpcCapabilityCheck(RpcCapability.Deb
                 "Debug JS tracer",
                 ct => client.Debug.TraceCallJavaScriptAsync<object, int>(
                     _probeAddress,
-                    gasPrice: null,
                     UInt256.Zero,
                     ReadOnlyMemory<byte>.Empty,
                     TargetHeight.Latest,

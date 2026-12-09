@@ -4,7 +4,6 @@ using EtherSharp.Numerics;
 using EtherSharp.RPC.Modules.Eth;
 using EtherSharp.Types;
 using Farsight.Rpc.Types;
-using System.Buffers.Binary;
 
 namespace Farsight.Rpc.Api.Services.CapabilityChecks;
 
@@ -24,7 +23,6 @@ public sealed class StateOverridesCheck() : RpcCapabilityCheck(RpcCapability.Sta
         {
             var result = await eth.CallAsync(
                 to: _probeAddress,
-                gasPrice: null,
                 value: UInt256.Zero,
                 data: ReadOnlyMemory<byte>.Empty,
                 options: new CallOptions
@@ -47,9 +45,4 @@ public sealed class StateOverridesCheck() : RpcCapabilityCheck(RpcCapability.Sta
             return Unsupported(ex.Message);
         }
     }
-
-    private static bool IsWord(ReadOnlySpan<byte> data, ulong expected)
-        => data.Length == 32
-            && !data[..24].ContainsAnyExcept((byte) 0)
-            && BinaryPrimitives.ReadUInt64BigEndian(data[24..]) == expected;
 }

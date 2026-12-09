@@ -2,6 +2,7 @@ using EtherSharp.Client;
 using EtherSharp.Types;
 using EtherSharp.Wallet;
 using Farsight.Rpc.Types;
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 
 namespace Farsight.Rpc.Api.Services.CapabilityChecks;
@@ -26,6 +27,7 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
     public static RpcCapabilityCheck FeeHistory { get; } = new FeeHistoryCheck();
     public static RpcCapabilityCheck SendRawTransaction { get; } = new SendRawTransactionCheck();
     public static RpcCapabilityCheck CreateAccessList { get; } = new CreateAccessListCheck();
+    public static RpcCapabilityCheck SimulateV1 { get; } = new SimulateV1Check();
     public static RpcCapabilityCheck SubscribeNewHeads { get; } = new SubscribeNewHeadsCheck();
     public static RpcCapabilityCheck SubscribeLogs { get; } = new SubscribeLogsCheck();
 
@@ -41,6 +43,7 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
         FeeHistory,
         SendRawTransaction,
         CreateAccessList,
+        SimulateV1,
         SubscribeNewHeads,
         SubscribeLogs,
     ];
@@ -63,6 +66,11 @@ public abstract class RpcCapabilityCheck(RpcCapability capability)
 
     protected static CapabilityProbeResult Unsupported(string error)
         => new CapabilityProbeResult.Unsupported(error);
+
+    protected static bool IsWord(ReadOnlySpan<byte> data, ulong expected)
+        => data.Length == 32
+            && !data[..24].ContainsAnyExcept((byte) 0)
+            && BinaryPrimitives.ReadUInt64BigEndian(data[24..]) == expected;
 
     protected static async Task<T> WithTimeoutAsync<T>(
         string operation,

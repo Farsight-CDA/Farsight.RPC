@@ -11,6 +11,7 @@ export const allRpcCapabilities = [
   "FeeHistory",
   "SendRawTransaction",
   "CreateAccessList",
+  "SimulateV1",
 ] as const;
 
 export type RpcCapability = (typeof allRpcCapabilities)[number];
@@ -30,7 +31,7 @@ export const rpcCapabilityGroups: readonly RpcCapabilityGroup[] = [
   { name: "History & logs", capabilities: ["Archive", "GetLogs", "FeeHistory"] },
   {
     name: "Simulation",
-    capabilities: ["StateOverrides", "BlockOverrides", "CreateAccessList"],
+    capabilities: ["StateOverrides", "BlockOverrides", "CreateAccessList", "SimulateV1"],
   },
   {
     name: "Debug & trace",
@@ -80,6 +81,8 @@ export function formatRpcCapability(capability: string): string {
       return "eth_sendRawTransaction";
     case "CreateAccessList":
       return "eth_createAccessList";
+    case "SimulateV1":
+      return "eth_simulateV1";
     case "SubscribeNewHeads":
       return "eth_subscribe newHeads";
     case "SubscribeLogs":

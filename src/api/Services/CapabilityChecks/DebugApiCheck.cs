@@ -20,7 +20,6 @@ public sealed class DebugApiCheck() : RpcCapabilityCheck(RpcCapability.DebugApi)
                 "Debug API",
                 ct => client.Debug.TraceCallCallsAsync(
                     _probeAddress,
-                    gasPrice: null,
                     UInt256.Zero,
                     ReadOnlyMemory<byte>.Empty,
                     TargetHeight.Latest,

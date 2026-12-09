@@ -15,4 +15,5 @@ public enum RpcCapability
     SubscribeNewHeads = 10,
     SubscribeLogs = 11,
     FeeHistory = 12,
+    SimulateV1 = 13,
 }

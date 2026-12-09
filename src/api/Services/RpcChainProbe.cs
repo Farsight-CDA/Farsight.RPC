@@ -8,7 +8,7 @@ namespace Farsight.Rpc.Api.Services;
 
 public sealed partial class RpcChainProbe : Transient
 {
-    private static readonly TimeSpan _probeTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan _probeTimeout = TimeSpan.FromSeconds(30);
 
     [Inject]
     private readonly RpcCapabilityProbe _capabilityProbe;

@@ -15,8 +15,8 @@
   "FlashCallerAddress": "0x31ab65b220487210bbde88b5b8fa1f9aaa77ae76",
   "StablecoinAddresses": [
     "0x203a662b0bd271a6ed5a60edfbd04bfce608fd36",
-    "0x00000000efe302beaa2b3e6e1b18d08d69a9012a",
-    "0x2dca96907fde857dd3d816880a0df407eeb2d2f2"
+    "0x2dca96907fde857dd3d816880a0df407eeb2d2f2",
+    "0x80Eede496655FB9047dd39d9f418d5483ED600df"
   ],
   "Api3": {
     "MarketV2Address": "0x3625d7b7092d072D6A173fc17f00c1084BAb2122"

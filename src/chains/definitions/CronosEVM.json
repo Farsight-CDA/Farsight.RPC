@@ -15,6 +15,7 @@
   "FlashCallerAddress": "0x31ab65b220487210bbde88b5b8fa1f9aaa77ae76",
   "StablecoinAddresses": [
     "0x66e428c3f67a68878562e79a0234c1f83c208770",
+    "0x3D7F2C478aAfdB65542BCB44bCeeC05849999d2D",
     "0xc21223249ca28397b4b6541dffaecc539bff0c59"
   ],
   "Api3": null,

@@ -8,6 +8,7 @@
     "Name": "xDAI",
     "Symbol": "xDAI",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0xb0948a5e5313200c632b51bb5ca32f6de0d36e9950a942d19751e833f70dabfd",
     "WrappedTokenAddress": "0xe91d153e0b41518a2ce8dd3d7944fa863463a97d",
     "NativeTokenAddress": null

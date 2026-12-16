@@ -8,6 +8,7 @@
     "Name": "Flare",
     "Symbol": "FLR",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x035aa8d0a2d74e19438f2c1440edff9f3b95f915ca65f681a25ed0bad3dc228d",
     "WrappedTokenAddress": "0x1D80c49BbBCd1C0911346656B529DF9E5c2F783d",
     "NativeTokenAddress": null

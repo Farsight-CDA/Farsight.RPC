@@ -8,6 +8,7 @@
     "Name": "Kaia",
     "Symbol": "KAIA",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x452d40e01473f95aa9930911b4392197b3551b37ac92a049e87487b654b4ebbe",
     "WrappedTokenAddress": "0x19Aac5f612f524B754CA7e7c41cbFa2E981A4432",
     "NativeTokenAddress": null

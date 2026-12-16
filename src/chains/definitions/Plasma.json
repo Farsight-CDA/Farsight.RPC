@@ -8,6 +8,7 @@
     "Name": "Plasma",
     "Symbol": "XPL",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x9873512f5cb33c77ad7a5af098d74812c62111166be395fd0941c8cedb9b00d4",
     "WrappedTokenAddress": "0x6100e367285b01f48d07953803a2d8dca5d19873",
     "NativeTokenAddress": null

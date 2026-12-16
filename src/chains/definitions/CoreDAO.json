@@ -8,6 +8,7 @@
     "Name": "Core",
     "Symbol": "CORE",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x9b4503710cc8c53f75c30e6e4fda1a7064680ef2e0ee97acd2e3a7c37b3c830c",
     "WrappedTokenAddress": "0x40375c92d9faf44d2f9db9bd9ba41a3317a2404f",
     "NativeTokenAddress": null

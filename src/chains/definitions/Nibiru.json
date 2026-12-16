@@ -8,6 +8,7 @@
     "Name": "Nibiru",
     "Symbol": "NIBI",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": null,
     "WrappedTokenAddress": "0x0CaCF669f8446BeCA826913a3c6B96aCD4b02a97",
     "NativeTokenAddress": null

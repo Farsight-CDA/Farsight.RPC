@@ -8,6 +8,7 @@
     "Name": "Tezos",
     "Symbol": "XTZ",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x0affd4b8ad136a21d79bc82450a325ee12ff55a235abc242666e423b8bcffd03",
     "WrappedTokenAddress": "0xc9B53AB2679f573e480d01e0f49e2B5CFB7a3EAb",
     "NativeTokenAddress": null

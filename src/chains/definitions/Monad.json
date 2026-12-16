@@ -9,6 +9,7 @@
     "Name": "MON",
     "Symbol": "MON",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x31491744e2dbf6df7fcf4ac0820d18a609b49076d45066d3568424e62f686cd1",
     "WrappedTokenAddress": "0x3bd359C1119dA7Da1D913D1C4D2B7c461115433A",
     "NativeTokenAddress": null

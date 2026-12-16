@@ -8,6 +8,7 @@
     "Name": "Pulse",
     "Symbol": "PLS",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": null,
     "WrappedTokenAddress": "0xA1077a294dDE1B09bB078844df40758a5D0f9a27",
     "NativeTokenAddress": null

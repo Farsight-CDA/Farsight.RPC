@@ -8,6 +8,7 @@
     "Name": "Ether",
     "Symbol": "ETH",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
     "WrappedTokenAddress": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
     "NativeTokenAddress": null

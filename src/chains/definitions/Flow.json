@@ -8,6 +8,7 @@
     "Name": "Flow",
     "Symbol": "FLOW",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x2fb245b9a84554a0f15aa123cbb5f64cd263b59e9a87d80148cbffab50c69f30",
     "WrappedTokenAddress": "0xd3bF53DAC106A0290B0483EcBC89d40FcC961f3e",
     "NativeTokenAddress": null

@@ -8,6 +8,7 @@
     "Name": "Citrea Bitcoin",
     "Symbol": "cBTC",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
     "WrappedTokenAddress": "0x3100000000000000000000000000000000000006",
     "NativeTokenAddress": null

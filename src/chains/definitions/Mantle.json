@@ -8,6 +8,7 @@
     "Name": "MNT",
     "Symbol": "MNT",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x4e3037c822d852d79af3ac80e35eb420ee3b870dca49f9344a38ef4773fb0585",
     "WrappedTokenAddress": "0x78c1b0C915c4faa5fFfa6cabf0219DA63d7f4cb8",
     "NativeTokenAddress": null

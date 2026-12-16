@@ -8,6 +8,7 @@
     "Name": "TAC",
     "Symbol": "TAC",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": null,
     "WrappedTokenAddress": "0xB63B9f0eb4A6E6f191529D71d4D88cc8900Df2C9",
     "NativeTokenAddress": null

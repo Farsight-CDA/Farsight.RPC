@@ -8,6 +8,7 @@
     "Name": "Sei",
     "Symbol": "SEI",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x53614f1cb0c031d4af66c04cb9c756234adad0e1cee85303795091499a4084eb",
     "WrappedTokenAddress": "0xE30feDd158A2e3b13e9badaeABaFc5516e95e8C7",
     "NativeTokenAddress": null

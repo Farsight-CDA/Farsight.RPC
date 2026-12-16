@@ -8,6 +8,7 @@
     "Name": "BNB",
     "Symbol": "BNB",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x2f95862b045670cd22bee3114c39763a4a08beeb663b145d283c31d7d1101c4f",
     "WrappedTokenAddress": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
     "NativeTokenAddress": null

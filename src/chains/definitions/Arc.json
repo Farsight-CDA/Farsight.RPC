@@ -8,6 +8,7 @@
     "Name": "USD Coin",
     "Symbol": "USDC",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a",
     "WrappedTokenAddress": null,
     "NativeTokenAddress": "0x3600000000000000000000000000000000000000"

@@ -8,6 +8,7 @@
     "Name": "CELO",
     "Symbol": "CELO",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x7d669ddcdd23d9ef1fa9a9cc022ba055ec900e91c4cb960f3c20429d4447a411",
     "WrappedTokenAddress": null,
     "NativeTokenAddress": "0x471EcE3750Da237f93B8E339c536989b8978a438"

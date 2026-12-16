@@ -8,6 +8,7 @@
     "Name": "Frax",
     "Symbol": "FRAX",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0x735f591e4fed988cd38df74d8fcedecf2fe8d9111664e0fd500db9aa78b316b1",
     "WrappedTokenAddress": "0xFc00000000000000000000000000000000000002",
     "NativeTokenAddress": null

@@ -8,6 +8,7 @@
     "Name": "Metis",
     "Symbol": "METIS",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0xc22aa7943f65c9b1bb8d765bf4d5136590c48508f61912314f23bb730325b159",
     "WrappedTokenAddress": "0x75cb093E4D61d2A2e65D8e0BBb01DE8d89b53481",
     "NativeTokenAddress": "0xDeadDeAddeAddEAddeadDEaDDEAdDeaDDeAD0000"

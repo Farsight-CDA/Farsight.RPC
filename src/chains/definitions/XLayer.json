@@ -8,6 +8,7 @@
     "Name": "OKB",
     "Symbol": "OKB",
     "Decimals": 18,
+    "HasBalance": true,
     "PythFeedId": "0xd6f83dfeaff95d596ddec26af2ee32f391c206a183b161b7980821860eeef2f5",
     "WrappedTokenAddress": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
     "NativeTokenAddress": null

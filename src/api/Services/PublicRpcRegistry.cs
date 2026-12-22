@@ -152,6 +152,10 @@ public partial class PublicRpcRegistry : Singleton
 
         var results = new ConcurrentBag<ChainlistPublicRpc>();
 
+        // .NET 11's shared HTTP meter retains observable counters for every handler after disposal.
+        // Keep the counters only for the lifetime of this refresh.
+        using var probeMeterFactory = new ProbeMeterFactory();
+
         await Parallel.ForEachAsync(providerGroups, parallelOptions, async (providerGroup, ct) =>
         {
             foreach(var rpc in providerGroup)
@@ -159,7 +163,7 @@ public partial class PublicRpcRegistry : Singleton
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(_publicRpcConfiguration.ValidationTimeout);
 
-                if(await ValidateRPCAsync(rpc, middleware, cts.Token))
+                if(await ValidateRPCAsync(rpc, middleware, probeMeterFactory, cts.Token))
                 {
                     results.Add(rpc.Candidate);
                 }
@@ -242,7 +246,12 @@ public partial class PublicRpcRegistry : Singleton
             ? String.Join('.', address.IdnHost.Split('.').TakeLast(2))
             : address.DnsSafeHost;
 
-    private async Task<bool> ValidateRPCAsync(ResolvedPublicRpc rpc, EvmRpcResiliencyMiddleware middleware, CancellationToken cancellationToken)
+    private async Task<bool> ValidateRPCAsync(
+        ResolvedPublicRpc rpc,
+        EvmRpcResiliencyMiddleware middleware,
+        IMeterFactory probeMeterFactory,
+        CancellationToken cancellationToken
+    )
     {
         var ((address, chainId), addresses) = rpc;
         var stopwatch = Stopwatch.StartNew();
@@ -251,6 +260,7 @@ public partial class PublicRpcRegistry : Singleton
         // TLS and the Host header still use the host. Proxies are skipped since they would bypass the pinned addresses.
         using var handler = new SocketsHttpHandler
         {
+            MeterFactory = probeMeterFactory,
             AutomaticDecompression = DecompressionMethods.All,
             UseProxy = false,
             ConnectCallback = async (context, ct) =>
@@ -318,5 +328,16 @@ public partial class PublicRpcRegistry : Singleton
             _logger.PublicRpcs.RpcValidationFailed(chainId, address, stopwatch.ElapsedMilliseconds, ex.GetType().Name, ex.Message);
             return false;
         }
+    }
+
+    private sealed class ProbeMeterFactory : IMeterFactory
+    {
+        private readonly Meter _meter = new Meter("System.Net.Http");
+
+        public Meter Create(MeterOptions options)
+            => _meter;
+
+        public void Dispose()
+            => _meter.Dispose();
     }
 }

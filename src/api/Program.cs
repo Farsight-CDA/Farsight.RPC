@@ -2,7 +2,7 @@ using Farsight.Common;
 using Farsight.Common.Hosting;
 using Farsight.Rpc.Api;
 using Farsight.Rpc.Api.Common;
-using Farsight.Rpc.Api.Configuration;
+
 var builder = WebApplication.CreateBuilder(args);
 
 _ = builder
@@ -12,12 +12,9 @@ _ = builder
 
 App.ConfigureServices(builder);
 
-var instrumentation = builder.Configuration.GetSection(InstrumentationConfiguration.SECTION_NAME).Get<InstrumentationConfiguration>();
 _ = builder.AddFarsightInstrumentation(
     "Farsight.RPC",
-    instrumentation?.MetricsListenUrl,
-    instrumentation?.LogsOTLPUrl,
-    metrics => metrics
+    static metrics => metrics
         .AddMeter(Diagnostics.METER_NAME)
         .AddMeter(EtherSharp.Common.Diagnostics.METER_NAME)
 );

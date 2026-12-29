@@ -10,7 +10,7 @@ using System.Collections.Immutable;
 
 namespace Farsight.Rpc.Api.Endpoints.Rpcs;
 
-public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegistry) : Endpoint<GET.Request, ApiKeyRpcsDto>
+public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegistry) : Endpoint<GET.Request, ApiKeyEvmRpcsDto>
 {
     public sealed record Request(
         [property: FromHeader(ApiKeyHeaders.API_KEY)] string ApiKey
@@ -107,7 +107,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 .Where(group => group.Rpcs.Length > 0)
                 .ToDictionary(group => group.Chain, group => group.Rpcs);
 
-        await Send.OkAsync(new ApiKeyRpcsDto(
+        await Send.OkAsync(new ApiKeyEvmRpcsDto(
             responseRpcs,
             publicRpcs,
             publicRpcsState.Status,
@@ -117,7 +117,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
         ), ct);
     }
 
-    private static RpcEndpointDto MapRpc(RpcResolution.ResolvedRpc item)
+    private static EvmRpcEndpointDto MapRpc(RpcResolution.ResolvedRpc item)
         => new()
         {
             Id = item.Rpc.Id,

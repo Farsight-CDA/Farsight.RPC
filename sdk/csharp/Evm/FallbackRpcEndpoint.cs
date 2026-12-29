@@ -4,11 +4,11 @@ using Farsight.Rpc.Sdk.Client;
 
 namespace Farsight.Rpc.Sdk.Evm;
 
-internal sealed class FallbackRpcEndpoint(RpcEndpoint rpc, IRPCTransport transport, RatelimitMiddleware rateLimiter) : IAsyncDisposable
+internal sealed class FallbackRpcEndpoint(EvmRpcEndpoint rpc, IRPCTransport transport, RatelimitMiddleware rateLimiter) : IAsyncDisposable
 {
     private long _unavailableUntil;
 
-    public RpcEndpoint Rpc { get; } = rpc;
+    public EvmRpcEndpoint Rpc { get; } = rpc;
     public IRPCTransport Transport { get; } = transport;
     public RatelimitMiddleware RateLimiter { get; } = rateLimiter;
     private bool IsInitialized { get; set; }

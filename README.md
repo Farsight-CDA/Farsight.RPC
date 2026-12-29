@@ -9,7 +9,7 @@
 | Piece | Role |
 |--------|------|
 | **`src/api`** | ASP.NET Core service (FastEndpoints), PostgreSQL via EF Core, JWT auth for admin flows |
-| **`src/types`** | Shared JSON/DTO contracts (`RpcEndpointDto`, providers, headers) |
+| **`src/types`** | Shared JSON/DTO contracts (`EvmRpcEndpointDto`, providers, headers) |
 | **`sdk/csharp`** | Read-only .NET client that calls `GET /api/Rpcs` with your API key |
 | **`src/ui`** | SolidJS + Vite + Tailwind admin front end |
 | **`docker/`** | Dockerfiles for API and UI |
@@ -54,9 +54,9 @@ builder.AddFarsightRpc(options =>
 });
 
 var client = serviceProvider.GetRequiredService<IFarsightRpcClient>();
-var result = await client.GetRpcsAsync("your-environment-scoped-api-key");
+var result = await client.GetEvmRpcsAsync("your-environment-scoped-api-key");
 
-if (result is IFarsightRpcClient.GetRpcsResult.Success ok)
+if (result is IFarsightRpcClient.GetEvmRpcsResult.Success ok)
 {
     // ok.Rpcs: chain metadata -> endpoints (Realtime / Archive / Tracing)
     // ok.Providers: referenced providers

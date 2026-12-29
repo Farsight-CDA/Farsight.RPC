@@ -9,32 +9,32 @@ namespace Farsight.Rpc.Sdk.Client;
 public partial interface IFarsightRpcClient
 {
     /// <summary>
-    /// Represents the possible outcomes of an RPC lookup request.
+    /// Represents the possible outcomes of an EVM RPC lookup request.
     /// </summary>
-    public closed record GetRpcsResult
+    public closed record GetEvmRpcsResult
     {
         /// <summary>
-        /// Represents a successful RPC lookup.
+        /// Represents a successful EVM RPC lookup.
         /// </summary>
-        /// <param name="Rpcs">The RPC endpoints available to the provided API key, grouped by chain metadata.</param>
+        /// <param name="Rpcs">The EVM RPC endpoints available to the provided API key, grouped by chain metadata.</param>
         /// <param name="PublicRpcs">
         /// The public RPC endpoints available to the provided API key.
         /// <see cref="PublicRpcsState.NotReady"/> means the server is still validating public RPCs after startup.
-        /// <paramref name="Rpcs"/> can be used immediately; call <see cref="GetRpcsAsync"/> again later to get the public endpoints.
+        /// <paramref name="Rpcs"/> can be used immediately; call <see cref="GetEvmRpcsAsync"/> again later to get the public endpoints.
         /// </param>
         /// <param name="Providers">The providers referenced by the returned RPC endpoints.</param>
         /// <param name="ErrorGroups">The globally configured RPC error groups.</param>
         public sealed record Success(
-            Dictionary<EvmChainMetadata, ImmutableArray<RpcEndpoint>> Rpcs,
+            Dictionary<EvmChainMetadata, ImmutableArray<EvmRpcEndpoint>> Rpcs,
             PublicRpcsState PublicRpcs,
             ImmutableArray<RpcProviderDto> Providers,
             ImmutableArray<RpcErrorGroupDto> ErrorGroups
-        ) : GetRpcsResult;
+        ) : GetEvmRpcsResult;
 
         /// <summary>
         /// Represents a response where the provided API key was not found.
         /// </summary>
-        public sealed record InvalidApiKey : GetRpcsResult
+        public sealed record InvalidApiKey : GetEvmRpcsResult
         {
             internal static InvalidApiKey Instance { get; } = new();
         }
@@ -154,8 +154,8 @@ public partial interface IFarsightRpcClient
     /// </summary>
     /// <param name="apiKey">The API key used to authorize the request.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>The RPC endpoints and provider metadata for the provided API key.</returns>
-    public Task<GetRpcsResult> GetRpcsAsync(string apiKey, CancellationToken cancellationToken = default);
+    /// <returns>The EVM RPC endpoints and provider metadata for the provided API key.</returns>
+    public Task<GetEvmRpcsResult> GetEvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets the SVM RPC endpoints available to the provided API key.

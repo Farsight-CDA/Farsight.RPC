@@ -42,7 +42,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         ConfigureClient(_httpClient, options);
     }
 
-    public async Task<GetRpcsResult> GetRpcsAsync(string apiKey, CancellationToken cancellationToken = default)
+    public async Task<GetEvmRpcsResult> GetEvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
 
@@ -53,9 +53,9 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         switch(response.StatusCode)
         {
             case HttpStatusCode.Forbidden:
-                return GetRpcsResult.InvalidApiKey.Instance;
+                return GetEvmRpcsResult.InvalidApiKey.Instance;
             case HttpStatusCode.OK:
-                var result = await response.Content.ReadFromJsonAsync(FarsightRpcJsonContext.Default.ApiKeyRpcsDto, cancellationToken)
+                var result = await response.Content.ReadFromJsonAsync(FarsightRpcJsonContext.Default.ApiKeyEvmRpcsDto, cancellationToken)
                     ?? throw new InvalidOperationException("Null response");
                 var resolveProvider = (Guid providerId) => result.Providers.FirstOrDefault(x => x.Id == providerId)
                     ?? throw new InvalidOperationException($"RPC response referenced unknown provider '{providerId}'.");
@@ -63,7 +63,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
                 var rpcs = result.Rpcs.ToDictionary(
                     group => EvmChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
                         ?? throw new InvalidOperationException($"RPC response referenced unknown chain '{group.Key}'."),
-                    group => group.Value.Select(rpc => new RpcEndpoint
+                    group => group.Value.Select(rpc => new EvmRpcEndpoint
                     {
                         Id = rpc.Id,
                         Address = rpc.Address,
@@ -90,7 +90,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
                     _ => throw new InvalidOperationException($"RPC response reported unknown public RPC status '{result.PublicRpcsStatus}'.")
                 };
 
-                return new GetRpcsResult.Success(rpcs, publicRpcs, result.Providers, result.ErrorGroups);
+                return new GetEvmRpcsResult.Success(rpcs, publicRpcs, result.Providers, result.ErrorGroups);
             default:
                 response.EnsureSuccessStatusCode();
                 throw new InvalidOperationException();
@@ -200,7 +200,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         }
 
         return new FallbackEvmRpcTransport(
-            async ct => (await GetEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _resiliencyOptions, serviceProvider),
+            async ct => (await GetCachedEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _resiliencyOptions, serviceProvider),
             _resiliencyOptions.RequestTimeout,
             _evmEndpointCooldown,
             chain.Name,
@@ -251,7 +251,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         _httpClient?.Dispose();
     }
 
-    private async Task<ApiKeyEvmRpcs> GetEvmRpcsAsync(string apiKey, CancellationToken cancellationToken)
+    private async Task<ApiKeyEvmRpcs> GetCachedEvmRpcsAsync(string apiKey, CancellationToken cancellationToken)
     {
         Task<ApiKeyEvmRpcs>? load;
         lock(_evmRpcsLock)
@@ -286,11 +286,11 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
 
     private async Task<ApiKeyEvmRpcs> LoadEvmRpcsAsync(string apiKey)
     {
-        var result = await GetRpcsAsync(apiKey, _disposeCts.Token);
+        var result = await GetEvmRpcsAsync(apiKey, _disposeCts.Token);
         return result switch
         {
-            GetRpcsResult.Success success => new ApiKeyEvmRpcs(success),
-            GetRpcsResult.InvalidApiKey => throw new InvalidOperationException("The Farsight RPC API key was rejected."),
+            GetEvmRpcsResult.Success success => new ApiKeyEvmRpcs(success),
+            GetEvmRpcsResult.InvalidApiKey => throw new InvalidOperationException("The Farsight RPC API key was rejected."),
         };
     }
 

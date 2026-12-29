@@ -13,9 +13,9 @@ using static Farsight.Rpc.Sdk.Client.IFarsightRpcClient;
 
 namespace Farsight.Rpc.Sdk.Evm;
 
-internal sealed class ApiKeyEvmRpcs(GetRpcsResult.Success rpcs) : IDisposable
+internal sealed class ApiKeyEvmRpcs(GetEvmRpcsResult.Success rpcs) : IDisposable
 {
-    private readonly FrozenDictionary<EvmChainMetadata, ImmutableArray<RpcEndpoint>> _rpcs = rpcs.Rpcs.ToFrozenDictionary();
+    private readonly FrozenDictionary<EvmChainMetadata, ImmutableArray<EvmRpcEndpoint>> _rpcs = rpcs.Rpcs.ToFrozenDictionary();
     private readonly FrozenDictionary<Guid, RatelimitMiddleware> _rateLimiters = rpcs.Providers.ToFrozenDictionary(
         static provider => provider.Id,
         static provider => new RatelimitMiddleware(TimeSpan.FromSeconds(1), provider.RateLimit)
@@ -54,7 +54,7 @@ internal sealed class ApiKeyEvmRpcs(GetRpcsResult.Success rpcs) : IDisposable
         }
     }
 
-    private static IRPCTransport CreateTransport(RpcEndpoint endpoint, string tag, TimeSpan requestTimeout, IServiceProvider serviceProvider)
+    private static IRPCTransport CreateTransport(EvmRpcEndpoint endpoint, string tag, TimeSpan requestTimeout, IServiceProvider serviceProvider)
     {
         TagList tags = [
             new KeyValuePair<string, object?>("provider", endpoint.Provider.Name),

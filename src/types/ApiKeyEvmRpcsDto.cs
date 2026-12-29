@@ -3,9 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace Farsight.Rpc.Types;
 
-public sealed record ApiKeyRpcsDto
+public sealed record ApiKeyEvmRpcsDto
 {
-    public Dictionary<string, ImmutableArray<RpcEndpointDto>> Rpcs { get; init; }
+    public Dictionary<string, ImmutableArray<EvmRpcEndpointDto>> Rpcs { get; init; }
     public Dictionary<string, ImmutableArray<Uri>> PublicRpcs { get; init; }
     public PublicRpcsStatus PublicRpcsStatus { get; init; }
     public DateTimeOffset? PublicRpcsUpdatedAt { get; init; }
@@ -13,8 +13,8 @@ public sealed record ApiKeyRpcsDto
     public ImmutableArray<RpcErrorGroupDto> ErrorGroups { get; init; }
 
     [JsonConstructor]
-    public ApiKeyRpcsDto(
-        Dictionary<string, ImmutableArray<RpcEndpointDto>> rpcs,
+    public ApiKeyEvmRpcsDto(
+        Dictionary<string, ImmutableArray<EvmRpcEndpointDto>> rpcs,
         Dictionary<string, ImmutableArray<Uri>> publicRpcs,
         PublicRpcsStatus publicRpcsStatus,
         DateTimeOffset? publicRpcsUpdatedAt,

@@ -3,9 +3,9 @@ using Farsight.Rpc.Types;
 namespace Farsight.Rpc.Sdk.Client;
 
 /// <summary>
-/// Represents an RPC endpoint with its provider metadata already resolved.
+/// Represents an EVM RPC endpoint with its provider metadata already resolved.
 /// </summary>
-public sealed record RpcEndpoint
+public sealed record EvmRpcEndpoint
 {
     public required Guid Id { get; init; }
     public required Uri Address { get; init; }

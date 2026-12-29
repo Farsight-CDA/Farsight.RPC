@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Farsight.Rpc.Types;
 
-public sealed record RpcEndpointDto
+public sealed record EvmRpcEndpointDto
 {
     public required Guid Id { get; init; }
     public required Uri Address { get; init; }

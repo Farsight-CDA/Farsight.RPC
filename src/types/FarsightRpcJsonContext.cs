@@ -9,7 +9,7 @@ namespace Farsight.Rpc.Types;
     UseStringEnumConverter = true,
     Converters = [typeof(HexStringByteArrayConverter)]
 )]
-[JsonSerializable(typeof(ApiKeyRpcsDto))]
+[JsonSerializable(typeof(ApiKeyEvmRpcsDto))]
 [JsonSerializable(typeof(ApiKeySvmRpcsDto))]
 [JsonSerializable(typeof(RpcCapabilityError))]
 [JsonSerializable(typeof(RpcProbeResult))]

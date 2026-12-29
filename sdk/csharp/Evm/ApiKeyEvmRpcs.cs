@@ -15,7 +15,7 @@ namespace Farsight.Rpc.Sdk.Evm;
 
 internal sealed class ApiKeyEvmRpcs(GetRpcsResult.Success rpcs) : IDisposable
 {
-    private readonly FrozenDictionary<ChainMetadata, ImmutableArray<RpcEndpoint>> _rpcs = rpcs.Rpcs.ToFrozenDictionary();
+    private readonly FrozenDictionary<EvmChainMetadata, ImmutableArray<RpcEndpoint>> _rpcs = rpcs.Rpcs.ToFrozenDictionary();
     private readonly FrozenDictionary<Guid, RatelimitMiddleware> _rateLimiters = rpcs.Providers.ToFrozenDictionary(
         static provider => provider.Id,
         static provider => new RatelimitMiddleware(TimeSpan.FromSeconds(1), provider.RateLimit)
@@ -23,7 +23,7 @@ internal sealed class ApiKeyEvmRpcs(GetRpcsResult.Success rpcs) : IDisposable
 
     private readonly EvmRpcErrorClassifier _classifier = new EvmRpcErrorClassifier(rpcs.ErrorGroups);
 
-    public FallbackRpcEndpoints CreateEndpoints(ChainMetadata chain, string tag, EvmRpcResiliencyOptions resiliencyOptions, IServiceProvider serviceProvider)
+    public FallbackRpcEndpoints CreateEndpoints(EvmChainMetadata chain, string tag, EvmRpcResiliencyOptions resiliencyOptions, IServiceProvider serviceProvider)
     {
         var endpoints = _rpcs.GetValueOrDefault(chain, [])
             .Where(endpoint => endpoint.HasTag(tag))

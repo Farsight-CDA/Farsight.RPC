@@ -15,7 +15,7 @@ public static class EtherClientBuilderExtensions
         /// <summary>
         /// Applies the logging, chain ID, <c>eth_call</c> gas limit and metric settings shared by all clients of the chain.
         /// </summary>
-        public EtherClientBuilder WithFarsightChain(ChainMetadata chain, ILoggerFactory loggerFactory, IMeterFactory meterFactory)
+        public EtherClientBuilder WithFarsightChain(EvmChainMetadata chain, ILoggerFactory loggerFactory, IMeterFactory meterFactory)
         {
             ArgumentNullException.ThrowIfNull(chain);
             ArgumentNullException.ThrowIfNull(loggerFactory);

@@ -95,7 +95,7 @@ public partial class PublicRpcRegistry : Singleton
             yield break;
         }
 
-        foreach(var chain in ChainRegistry.Chains)
+        foreach(var chain in EvmChainRegistry.Chains)
         {
             var endpoints = ready.GetRpcs(chain.Name);
             int webSocketCount = endpoints.Count(static address => address.Scheme is "ws" or "wss");
@@ -174,7 +174,7 @@ public partial class PublicRpcRegistry : Singleton
             results
                 .GroupBy(x => x.ChainId)
                 .ToImmutableDictionary(
-                    x => ChainRegistry.Chains.First(y => y.ChainId == x.Key).Name,
+                    x => EvmChainRegistry.Chains.First(y => y.ChainId == x.Key).Name,
                     x => x.Select(y => y.Address).ToImmutableArray()
                 ),
             DateTimeOffset.UtcNow

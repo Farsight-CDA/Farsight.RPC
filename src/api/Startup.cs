@@ -72,7 +72,7 @@ public partial class Startup : FarsightStartup
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        string[] registeredChains = [.. ChainRegistry.Chains.Select(chain => chain.Name.ToLowerInvariant())];
+        string[] registeredChains = [.. EvmChainRegistry.Chains.Select(chain => chain.Name.ToLowerInvariant())];
 
         int deletedRpcs = await dbContext.Rpcs
             .Where(rpc => !registeredChains.Contains(rpc.Chain.ToLower()))
@@ -82,7 +82,7 @@ public partial class Startup : FarsightStartup
 
         foreach(var environment in environments)
         {
-            string[] chains = [.. environment.Chains.Where(ChainRegistry.IsRegisteredChain)];
+            string[] chains = [.. environment.Chains.Where(EvmChainRegistry.IsRegisteredChain)];
 
             if(chains.Length != environment.Chains.Length)
             {

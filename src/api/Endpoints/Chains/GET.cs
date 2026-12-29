@@ -14,5 +14,5 @@ public sealed class GET : EndpointWithoutRequest<ReadOnlyMemory<string>>
     }
 
     public override async Task HandleAsync(CancellationToken ct)
-        => await Send.OkAsync(ChainRegistry.Chains.Select(x => x.Name).ToArray(), ct);
+        => await Send.OkAsync(EvmChainRegistry.Chains.Select(x => x.Name).ToArray(), ct);
 }

@@ -3,7 +3,7 @@ using EtherSharp.Types;
 namespace Farsight.Chains;
 
 /// <summary>
-/// Metadata describing the capabilities and configuration of a blockchain.
+/// Metadata describing the capabilities and configuration of an EVM blockchain.
 /// </summary>
 /// <param name="Name">The human-readable name of the chain.</param>
 /// <param name="ChainId">The EVM chain identifier.</param>
@@ -17,7 +17,7 @@ namespace Farsight.Chains;
 /// <param name="StablecoinAddresses">Addresses of trusted stablecoins on the chain.</param>
 /// <param name="Api3">Optional API3 oracle configuration.</param>
 /// <param name="Pyth">Optional Pyth oracle configuration.</param>
-public sealed record ChainMetadata(
+public sealed record EvmChainMetadata(
     string Name,
     ulong ChainId,
     FinalityType Finality,

@@ -61,7 +61,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
                     ?? throw new InvalidOperationException($"RPC response referenced unknown provider '{providerId}'.");
 
                 var rpcs = result.Rpcs.ToDictionary(
-                    group => ChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
+                    group => EvmChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
                         ?? throw new InvalidOperationException($"RPC response referenced unknown chain '{group.Key}'."),
                     group => group.Value.Select(rpc => new RpcEndpoint
                     {
@@ -80,7 +80,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
                     PublicRpcsStatus.NotReady => PublicRpcsState.NotReady.Instance,
                     PublicRpcsStatus.Ready => new PublicRpcsState.Ready(
                         result.PublicRpcs.ToDictionary(
-                            group => ChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
+                            group => EvmChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
                                 ?? throw new InvalidOperationException($"RPC response referenced unknown chain '{group.Key}'."),
                             group => group.Value
                         ),
@@ -151,7 +151,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
     }
 
     public IRPCTransport CreateEvmTransport(
-        string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider, int? maxConcurrentRequests = null
+        string apiKey, EvmChainMetadata chain, string tag, IServiceProvider serviceProvider, int? maxConcurrentRequests = null
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
@@ -175,7 +175,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
     }
 
     public IRPCTransport CreateEvmTransport(
-        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
+        string apiKey, EvmChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);

@@ -25,7 +25,7 @@ public partial interface IFarsightRpcClient
         /// <param name="Providers">The providers referenced by the returned RPC endpoints.</param>
         /// <param name="ErrorGroups">The globally configured RPC error groups.</param>
         public sealed record Success(
-            Dictionary<ChainMetadata, ImmutableArray<RpcEndpoint>> Rpcs,
+            Dictionary<EvmChainMetadata, ImmutableArray<RpcEndpoint>> Rpcs,
             PublicRpcsState PublicRpcs,
             ImmutableArray<RpcProviderDto> Providers,
             ImmutableArray<RpcErrorGroupDto> ErrorGroups
@@ -68,7 +68,7 @@ public partial interface IFarsightRpcClient
         /// <param name="Rpcs">The validated public RPC endpoints, grouped by chain metadata. Chains without working public endpoints are omitted.</param>
         /// <param name="UpdatedAt">The timestamp of the last successful public RPC registry refresh.</param>
         public sealed record Ready(
-            Dictionary<ChainMetadata, ImmutableArray<Uri>> Rpcs,
+            Dictionary<EvmChainMetadata, ImmutableArray<Uri>> Rpcs,
             DateTimeOffset UpdatedAt
         ) : PublicRpcsState;
     }
@@ -160,7 +160,7 @@ public partial interface IFarsightRpcClient
     /// <param name="maxConcurrentRequests">The maximum number of requests the transport sends at once, or <see langword="null"/> for no limit.</param>
     /// <returns>A transport that retries failed requests on the next RPC endpoint, using <see cref="FarsightRpcOptions.EvmResiliency"/>.</returns>
     public IRPCTransport CreateEvmTransport(
-        string apiKey, ChainMetadata chain, string tag, IServiceProvider serviceProvider, int? maxConcurrentRequests = null
+        string apiKey, EvmChainMetadata chain, string tag, IServiceProvider serviceProvider, int? maxConcurrentRequests = null
     );
 
     /// <summary>
@@ -170,8 +170,8 @@ public partial interface IFarsightRpcClient
     /// <param name="chain">The chain whose RPC endpoints the transport uses.</param>
     /// <param name="serviceProvider">The service provider of the EtherSharp client the transport is registered with.</param>
     /// <param name="configure">Configures the transport tags, optional subscriptions tag, and request routing.</param>
-    /// <returns>A transport that routes requests across transports created by <see cref="CreateEvmTransport(string, ChainMetadata, string, IServiceProvider, int?)"/>.</returns>
+    /// <returns>A transport that routes requests across transports created by <see cref="CreateEvmTransport(string, EvmChainMetadata, string, IServiceProvider, int?)"/>.</returns>
     public IRPCTransport CreateEvmTransport(
-        string apiKey, ChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
+        string apiKey, EvmChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
     );
 }

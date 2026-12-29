@@ -17,7 +17,7 @@ public sealed partial class RpcChainProbe : Transient
 
     public async Task<RpcChainProbeOutcome> ProbeAsync(Uri address, string chain, CancellationToken ct)
     {
-        ulong expectedChainId = ChainRegistry.Chains
+        ulong expectedChainId = EvmChainRegistry.Chains
             .Single(x => x.Name.Equals(chain, StringComparison.OrdinalIgnoreCase))
             .ChainId;
 

@@ -10,15 +10,16 @@ Add the NuGet package to your project:
 <PackageReference Include="Farsight.Chains" Version="1.0.1" />
 ```
 
-Retrieve all chain metadata:
+Retrieve the metadata of all EVM or SVM chains:
 
 ```csharp
 using Farsight.Chains;
 
-ChainMetadata[] chains = ChainRegistry.GetAllChains();
+ImmutableArray<EvmChainMetadata> evmChains = EvmChainRegistry.Chains;
+ImmutableArray<SvmChainMetadata> svmChains = SvmChainRegistry.Chains;
 ```
 
-Each `ChainMetadata` record contains:
+Each `EvmChainMetadata` record contains:
 
 | Property | Type | Description |
 |---|---|---|
@@ -34,7 +35,13 @@ Each `ChainMetadata` record contains:
 | `Api3` | `Api3Config?` | Optional API3 market contract address |
 | `Pyth` | `PythConfig?` | Optional Pyth oracle contract address |
 
-## Supported Chains
+`SvmChainMetadata` only contains the `Name`.
+
+## Supported SVM Chains
+
+- Solana
+
+## Supported EVM Chains
 
 | Chain | Native Currency |
 |---|---|
@@ -82,8 +89,8 @@ Each `ChainMetadata` record contains:
 | Unichain | ETH |
 | Worldchain | ETH |
 
-## Adding a New Chain
+## Adding a New EVM Chain
 
 1. Create a JSON file in the `chains/` directory matching the schema of existing entries.
 2. The file is automatically embedded as a resource and included via the `../chains/*.json` glob in the project file.
-3. Rebuild the project — `ChainRegistry.GetAllChains()` will pick it up automatically.
+3. Rebuild the project — `EvmChainRegistry.Chains` will pick it up automatically.

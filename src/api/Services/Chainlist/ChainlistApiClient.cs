@@ -23,7 +23,7 @@ public partial class ChainlistApiClient : Singleton
         var chainRpcs = await _httpClient.GetFromJsonAsync<ChainlistChain[]>(_sourceUri, _jsonOptions, cancellationToken)
             ?? throw new InvalidOperationException("Chainlist returned empty result");
         return [.. chainRpcs
-            .Where(x => ChainRegistry.Chains.Any(y => y.ChainId == x.ChainId))
+            .Where(x => EvmChainRegistry.Chains.Any(y => y.ChainId == x.ChainId))
             .SelectMany(x => x.Rpc.Select(y => new ChainlistPublicRpc(new Uri(y.Url), x.ChainId)))];
     }
 

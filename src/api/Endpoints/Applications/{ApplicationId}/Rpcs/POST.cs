@@ -32,7 +32,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
                 .WithMessage("Environment is required.");
 
             RuleFor(x => x.Chain)
-                .ApplyChainValidation();
+                .ApplyEvmChainValidation();
 
             RuleFor(x => x.Address)
                 .ApplyRpcAddressValidation();

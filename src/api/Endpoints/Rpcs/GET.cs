@@ -1,3 +1,4 @@
+using Farsight.Chains;
 using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Services;
@@ -48,9 +49,11 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .Select(environment => new { environment.Chains, environment.EnablePublicRpcs })
             .SingleAsync(ct);
 
+        string[] evmChains = [.. environment.Chains.Where(EvmChainRegistry.IsRegisteredChain)];
+
         var rpcs = await dbContext.Rpcs
             .AsNoTracking()
-            .Where(rpc => rpc.ApplicationId == key.ApplicationId && rpc.EnvironmentId == key.EnvironmentId && environment.Chains.Contains(rpc.Chain))
+            .Where(rpc => rpc.ApplicationId == key.ApplicationId && rpc.EnvironmentId == key.EnvironmentId && evmChains.Contains(rpc.Chain))
             .OrderBy(rpc => rpc.Chain)
             .ThenBy(rpc => rpc.Order)
             .ThenBy(rpc => rpc.Id)
@@ -99,7 +102,7 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
 
         var publicRpcs = readyPublicRpcs is null
             ? []
-            : environment.Chains
+            : evmChains
                 .Select(chain => new { Chain = chain, Rpcs = readyPublicRpcs.GetRpcs(chain) })
                 .Where(group => group.Rpcs.Length > 0)
                 .ToDictionary(group => group.Chain, group => group.Rpcs);

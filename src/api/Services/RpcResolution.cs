@@ -1,3 +1,4 @@
+using Farsight.Chains;
 using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Api.Persistence.Entities.Rpc;
 using Farsight.Rpc.Types;
@@ -36,6 +37,7 @@ public static class RpcResolution
             .ToArray();
 
         var tagInputs = matchedRpcs
+            .Where(static item => EvmChainRegistry.IsRegisteredChain(item.Rpc.Chain))
             .Select(static item => (item.Rpc, ProviderId: item.Provider.Id))
             .ToArray();
 

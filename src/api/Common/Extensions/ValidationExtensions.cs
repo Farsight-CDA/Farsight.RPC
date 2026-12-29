@@ -13,8 +13,18 @@ public static partial class ValidationExtensions
     {
         public IRuleBuilderOptions<T, string> ApplyChainValidation()
             => ruleBuilder
-                .Must(static chain => EvmChainRegistry.Chains.Any(x => x.Name == chain))
+                .Must(static chain => EvmChainRegistry.Chains.Any(x => x.Name == chain) || SvmChainRegistry.Chains.Any(x => x.Name == chain))
                 .WithMessage("Chain is invalid.");
+
+        public IRuleBuilderOptions<T, string> ApplyEvmChainValidation()
+            => ruleBuilder
+                .Must(static chain => EvmChainRegistry.Chains.Any(x => x.Name == chain))
+                .WithMessage("Chain is not a valid EVM chain.");
+
+        public IRuleBuilderOptions<T, string> ApplySvmChainValidation()
+            => ruleBuilder
+                .Must(static chain => SvmChainRegistry.Chains.Any(x => x.Name == chain))
+                .WithMessage("Chain is not a valid SVM chain.");
     }
 
     extension<T>(IRuleBuilderInitial<T, string?> ruleBuilder)

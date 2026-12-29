@@ -20,7 +20,7 @@ public sealed class POST(RpcChainProbe chainProbe) : Endpoint<POST.Request, RpcP
                 .ApplyRpcAddressValidation();
 
             RuleFor(x => x.Chain)
-                .ApplyChainValidation();
+                .ApplyEvmChainValidation();
         }
     }
 

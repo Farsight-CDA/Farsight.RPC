@@ -1,3 +1,4 @@
+using Farsight.Chains;
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Api.Services;
@@ -31,6 +32,11 @@ public sealed class POST(RpcChainProbe chainProbe, AppDbContext dbContext) : End
         if(rpc is null)
         {
             ThrowError("RPC not found.", 404);
+        }
+
+        if(!EvmChainRegistry.IsRegisteredChain(rpc.Chain))
+        {
+            ThrowError("Probing is only supported for EVM chains.");
         }
 
         switch(await chainProbe.ProbeAsync(rpc.Address, rpc.Chain, ct))

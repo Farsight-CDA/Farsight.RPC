@@ -1,3 +1,4 @@
+using Farsight.Chains;
 using Farsight.Rpc.Api.Auth;
 using Farsight.Rpc.Api.Persistence;
 using Farsight.Rpc.Types;
@@ -61,6 +62,11 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         if(rpc is null)
         {
             ThrowError("RPC not found.", 404);
+        }
+
+        if(!EvmChainRegistry.IsRegisteredChain(rpc.Chain))
+        {
+            ThrowError("Capabilities are only supported for EVM chains.");
         }
 
         if(req.Capabilities is { } capabilities)

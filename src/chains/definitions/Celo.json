@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 29900000,
   "NativeCurrency": {
     "Name": "CELO",
     "Symbol": "CELO",

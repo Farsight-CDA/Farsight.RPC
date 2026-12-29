@@ -4,6 +4,7 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 60000000,
   "NativeCurrency": {
     "Name": "Cronos",
     "Symbol": "CRO",

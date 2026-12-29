@@ -4,6 +4,7 @@
   "Finality": "Instant",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 4294967295,
   "NativeCurrency": {
     "Name": "Nibiru",
     "Symbol": "NIBI",

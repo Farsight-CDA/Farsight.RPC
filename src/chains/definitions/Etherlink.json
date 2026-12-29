@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": false,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 30000000,
   "NativeCurrency": {
     "Name": "Tezos",
     "Symbol": "XTZ",

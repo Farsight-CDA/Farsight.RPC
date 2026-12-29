@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 59000000,
   "NativeCurrency": {
     "Name": "MNT",
     "Symbol": "MNT",

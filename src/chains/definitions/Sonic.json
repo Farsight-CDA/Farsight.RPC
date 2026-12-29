@@ -4,6 +4,7 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 29954400,
   "NativeCurrency": {
     "Name": "Sonic",
     "Symbol": "S",

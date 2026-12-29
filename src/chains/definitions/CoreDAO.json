@@ -4,6 +4,7 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 50000000,
   "NativeCurrency": {
     "Name": "Core",
     "Symbol": "CORE",

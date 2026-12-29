@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 210000000,
   "NativeCurrency": {
     "Name": "OKB",
     "Symbol": "OKB",

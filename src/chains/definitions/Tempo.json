@@ -4,6 +4,7 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 30000000,
   "NativeCurrency": {
     "Name": "US Dollar",
     "Symbol": "USD",

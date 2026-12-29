@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 10000000,
   "NativeCurrency": {
     "Name": "Citrea Bitcoin",
     "Symbol": "cBTC",

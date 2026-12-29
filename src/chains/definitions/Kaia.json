@@ -4,6 +4,7 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 500000000,
   "NativeCurrency": {
     "Name": "Kaia",
     "Symbol": "KAIA",

@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 16777216,
   "NativeCurrency": {
     "Name": "USDT0",
     "Symbol": "USDT0",

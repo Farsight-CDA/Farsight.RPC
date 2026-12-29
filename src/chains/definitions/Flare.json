@@ -4,6 +4,7 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 70000000,
   "NativeCurrency": {
     "Name": "Flare",
     "Symbol": "FLR",

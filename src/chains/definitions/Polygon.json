@@ -4,6 +4,7 @@
   "Finality": "Fast",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 33554432,
   "NativeCurrency": {
     "Name": "POL",
     "Symbol": "POL",

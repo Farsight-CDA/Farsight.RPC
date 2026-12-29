@@ -4,6 +4,7 @@
   "Finality": "Instant",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 16777216,
   "NativeCurrency": {
     "Name": "USD Coin",
     "Symbol": "USDC",

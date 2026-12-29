@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 32000000,
   "NativeCurrency": {
     "Name": "Plume",
     "Symbol": "PLUME",

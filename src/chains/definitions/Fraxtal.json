@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 29930000,
   "NativeCurrency": {
     "Name": "Frax",
     "Symbol": "FRAX",

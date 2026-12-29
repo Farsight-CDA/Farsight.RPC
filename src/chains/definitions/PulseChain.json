@@ -4,6 +4,7 @@
   "Finality": "Slow",
   "SupportsPriorityFees": true,
   "SupportsGasRefunds": true,
+  "TransactionGasLimit": 45000000,
   "NativeCurrency": {
     "Name": "Pulse",
     "Symbol": "PLS",

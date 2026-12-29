@@ -93,11 +93,13 @@ const ApplicationLayout: ParentComponent = (props) => {
   const environment = useEnvironment();
   const applicationData = useApplicationData();
 
-  // Chains of the selected environment failing a check, with the highest failing severity.
+  // EVM chains of the selected environment failing a check, with the highest failing severity.
   const failingChains = createMemo(() => {
     const selectedEnvironment = environment.selectedEnvironmentId();
-    const chains =
-      environment.environments().find((env) => env.id === selectedEnvironment)?.chains ?? [];
+    const svmChains = referenceData.chains.data().svm;
+    const chains = (
+      environment.environments().find((env) => env.id === selectedEnvironment)?.chains ?? []
+    ).filter((chain) => !svmChains.includes(chain));
     return failingChainSeverities(
       selectedEnvironment,
       chains,

@@ -14,10 +14,12 @@ import {
   type ApplicationRpcTag,
 } from "../lib/application-data";
 import { useEnvironment } from "../lib/environment-context";
+import { useReferenceData } from "../lib/reference-data";
 import { compareChecksBySeverity, evaluateChainChecks } from "../lib/rpc-policy";
 
 export default function ApplicationPolicyPage() {
   const params = useParams();
+  const referenceData = useReferenceData();
   const applicationData = useApplicationData();
   const environment = useEnvironment();
 
@@ -26,17 +28,25 @@ export default function ApplicationPolicyPage() {
   const checks = applicationData.checks.data;
   const state = applicationData.tags.state;
 
-  const selectedEnvironment = createMemo(
-    () =>
-      environment
-        .environments()
-        .find((item) => item.id === environment.selectedEnvironmentId()) ?? null,
-  );
+  const isSvmChain = (chain: string) => referenceData.chains.data().svm.includes(chain);
+
+  // Tags and checks do not apply to SVM chains, so the policy only sees the EVM side of the environment.
+  const selectedEnvironment = createMemo(() => {
+    const selected = environment
+      .environments()
+      .find((item) => item.id === environment.selectedEnvironmentId());
+    return selected
+      ? { ...selected, chains: selected.chains.filter((chain) => !isSvmChain(chain)) }
+      : null;
+  });
 
   const environmentRpcs = createMemo(() =>
     applicationData.rpcs
       .data()
-      .filter((rpc) => rpc.environmentId === environment.selectedEnvironmentId()),
+      .filter(
+        (rpc) =>
+          rpc.environmentId === environment.selectedEnvironmentId() && !isSvmChain(rpc.chain),
+      ),
   );
 
   const tagsById = createMemo(() => new Map(tags().map((tag) => [tag.id, tag])));

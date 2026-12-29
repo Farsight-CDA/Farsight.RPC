@@ -1,12 +1,14 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { useParams, useSearchParams } from "@solidjs/router";
 import LoadingSpinner from "../components/LoadingSpinner";
 import Modal from "../components/Modal";
 import Popover from "../components/Popover";
 import RpcTagChip from "../components/RpcTagChip";
-import ChainSidebar from "../components/rpcs/ChainSidebar";
+import ChainSidebar, { type ChainType } from "../components/rpcs/ChainSidebar";
 import CreateRpcModal from "../components/rpcs/CreateRpcModal";
+import CreateSvmRpcModal from "../components/rpcs/CreateSvmRpcModal";
 import RpcRow, { rpcRowGrid } from "../components/rpcs/RpcRow";
+import SvmRpcRow, { svmRpcRowGrid } from "../components/rpcs/SvmRpcRow";
 import CheckmarkIcon from "../components/icons/CheckmarkIcon";
 import ChevronDownIcon from "../components/icons/ChevronDownIcon";
 import CloseIcon from "../components/icons/CloseIcon";
@@ -73,13 +75,34 @@ export default function ApplicationRpcsPage() {
     rpcs().filter((rpc) => rpc.environmentId === environment.selectedEnvironmentId()),
   );
 
+  const requestedChain = () => {
+    const value = searchParams.chain;
+    return Array.isArray(value) ? value[0] : value;
+  };
+
+  const isSvmChain = (chain: string) => referenceData.chains.data().svm.includes(chain);
+
+  // The type parameter keeps the SVM view open while the environment has no SVM chain to select.
+  const chainType = createMemo<ChainType>(() => {
+    const requested = requestedChain();
+    const isSvm = requested ? isSvmChain(requested) : searchParams.type === "svm";
+    return isSvm ? "Svm" : "Evm";
+  });
+  const isEvm = () => chainType() === "Evm";
+
+  const selectChainType = (type: ChainType) =>
+    setSearchParams({ type: type === "Svm" ? "svm" : undefined, chain: undefined });
+
   const chains = createMemo(() =>
-    [...new Set(selectedEnvironment()?.chains ?? [])].sort((a, b) => a.localeCompare(b)),
+    [...new Set(selectedEnvironment()?.chains ?? [])]
+      .filter((chain) => isSvmChain(chain) !== isEvm())
+      .sort((a, b) => a.localeCompare(b)),
   );
 
   const inactiveChains = createMemo(() => {
     const active = new Set(chains());
-    return [...new Set(referenceData.chains.data())]
+    const available = referenceData.chains.data();
+    return [...new Set(isEvm() ? available.evm : available.svm)]
       .filter((chain) => !active.has(chain))
       .sort((a, b) => a.localeCompare(b));
   });
@@ -87,7 +110,7 @@ export default function ApplicationRpcsPage() {
   const failing = createMemo(() =>
     failingChainSeverities(
       environment.selectedEnvironmentId(),
-      chains(),
+      isEvm() ? chains() : [],
       environmentRpcs(),
       checks(),
     ),
@@ -101,11 +124,6 @@ export default function ApplicationRpcsPage() {
 
   const tagsById = createMemo(() => new Map(tags().map((tag) => [tag.id, tag])));
 
-  const requestedChain = () => {
-    const value = searchParams.chain;
-    return Array.isArray(value) ? value[0] : value;
-  };
-
   const activeChain = createMemo(() => {
     const requested = requestedChain();
     return requested && chains().includes(requested) ? requested : (chains()[0] ?? null);
@@ -114,8 +132,10 @@ export default function ApplicationRpcsPage() {
   const selectChain = (chain: string) => setSearchParams({ chain });
 
   createEffect(() => {
-    const chain = activeChain();
-    if (requestedChain() !== chain) setSearchParams({ chain: chain ?? undefined }, { replace: true });
+    const chain = activeChain() ?? undefined;
+    const type = isEvm() ? undefined : "svm";
+    if (requestedChain() !== chain || searchParams.type !== type)
+      setSearchParams({ chain, type }, { replace: true });
   });
 
   const chainRpcs = createMemo(() =>
@@ -145,7 +165,7 @@ export default function ApplicationRpcsPage() {
   const chainFailures = createMemo(() => {
     const chain = activeChain();
     const environmentId = environment.selectedEnvironmentId();
-    if (!chain || !environmentId) return [];
+    if (!chain || !environmentId || !isEvm()) return [];
     return evaluateChainChecks(chain, environmentId, environmentRpcs(), checks());
   });
 
@@ -192,6 +212,8 @@ export default function ApplicationRpcsPage() {
     setCapabilityFilter(null);
   };
 
+  createEffect(on(chainType, clearFilters, { defer: true }));
+
   // ---------- reorder ----------
 
   const [dragRpcId, setDragRpcId] = createSignal<string | null>(null);
@@ -230,6 +252,17 @@ export default function ApplicationRpcsPage() {
     }
   };
 
+  const startDrag = (event: DragEvent, rpcId: string) => {
+    event.dataTransfer?.setData("text/plain", rpcId);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    setDragRpcId(rpcId);
+  };
+
+  const endDrag = () => {
+    setDragRpcId(null);
+    setDragOverIndex(null);
+  };
+
   // ---------- modals ----------
 
   const [createOpen, setCreateOpen] = createSignal(false);
@@ -237,6 +270,11 @@ export default function ApplicationRpcsPage() {
   const [rpcToDelete, setRpcToDelete] = createSignal<ApplicationRpc | null>(null);
   const [deleteLoading, setDeleteLoading] = createSignal(false);
   const [deleteError, setDeleteError] = createSignal<string | null>(null);
+
+  const requestDeleteRpc = (rpc: ApplicationRpc) => {
+    setDeleteError(null);
+    setRpcToDelete(rpc);
+  };
 
   const deleteRpc = async () => {
     const token = auth.token;
@@ -349,6 +387,8 @@ export default function ApplicationRpcsPage() {
         >
           <div class="flex min-h-0 flex-1 flex-col overflow-hidden border border-b-border bg-b-field lg:flex-row">
             <ChainSidebar
+              chainType={chainType()}
+              onChainTypeChange={selectChainType}
               chains={chains()}
               inactiveChains={inactiveChains()}
               failing={failing()}
@@ -367,7 +407,7 @@ export default function ApplicationRpcsPage() {
                   <div class="flex flex-1 flex-col items-center justify-center gap-3 p-10">
                     <EmptyStateIcon class="size-10 text-b-ink/20" />
                     <p class="text-center text-sm font-semibold uppercase tracking-wider text-b-ink/50">
-                      No chains added for {selectedEnvironment()?.name}.
+                      No {isEvm() ? "EVM" : "SVM"} chains added for {selectedEnvironment()?.name}.
                     </p>
                   </div>
                 }
@@ -415,7 +455,7 @@ export default function ApplicationRpcsPage() {
                             </span>
                           )}
                         </For>
-                        <Show when={checks().length > chainFailures().length}>
+                        <Show when={isEvm() && checks().length > chainFailures().length}>
                           <span class="inline-flex items-center gap-2 border border-green-500/20 bg-green-500/5 px-2.5 py-1.5 text-[0.65rem] font-bold uppercase tracking-wider text-green-400/80">
                             <CheckmarkIcon class="size-3.5" />
                             {checks().length - chainFailures().length}{" "}
@@ -445,103 +485,105 @@ export default function ApplicationRpcsPage() {
                         <SearchIcon class="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-b-ink/30" />
                       </div>
 
-                      <button
-                        ref={tagFilterButton}
-                        type="button"
-                        onClick={() => setTagFilterOpen(!tagFilterOpen())}
-                        class={filterButton(tagFilter() !== null)}
-                      >
-                        <TagIcon class="size-3.5" />
-                        {tagFilter() ? tagsById().get(tagFilter()!)?.name ?? "Tag" : "Tag"}
-                        <ChevronDownIcon class="size-3.5" />
-                      </button>
-                      <Popover
-                        open={tagFilterOpen()}
-                        onClose={() => setTagFilterOpen(false)}
-                        anchor={tagFilterButton}
-                        class="max-h-80 w-56 overflow-y-auto py-1"
-                      >
-                        <Show
-                          when={sortedTags().length > 0}
-                          fallback={<p class="px-3 py-2 text-[0.65rem] text-b-ink/40">No tags yet.</p>}
+                      <Show when={isEvm()}>
+                        <button
+                          ref={tagFilterButton}
+                          type="button"
+                          onClick={() => setTagFilterOpen(!tagFilterOpen())}
+                          class={filterButton(tagFilter() !== null)}
                         >
-                          <For each={sortedTags()}>
-                            {(tag) => (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setTagFilter(tagFilter() === tag.id ? null : tag.id);
-                                  setTagFilterOpen(false);
-                                }}
-                                class={`flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-b-stripe ${
-                                  tagFilter() === tag.id ? "bg-b-stripe" : ""
-                                }`}
-                              >
-                                <RpcTagChip tag={tag} />
-                                <Show when={tagFilter() === tag.id}>
-                                  <CheckmarkIcon class="size-3.5 text-b-accent" />
-                                </Show>
-                              </button>
+                          <TagIcon class="size-3.5" />
+                          {tagFilter() ? tagsById().get(tagFilter()!)?.name ?? "Tag" : "Tag"}
+                          <ChevronDownIcon class="size-3.5" />
+                        </button>
+                        <Popover
+                          open={tagFilterOpen()}
+                          onClose={() => setTagFilterOpen(false)}
+                          anchor={tagFilterButton}
+                          class="max-h-80 w-56 overflow-y-auto py-1"
+                        >
+                          <Show
+                            when={sortedTags().length > 0}
+                            fallback={<p class="px-3 py-2 text-[0.65rem] text-b-ink/40">No tags yet.</p>}
+                          >
+                            <For each={sortedTags()}>
+                              {(tag) => (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setTagFilter(tagFilter() === tag.id ? null : tag.id);
+                                    setTagFilterOpen(false);
+                                  }}
+                                  class={`flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-b-stripe ${
+                                    tagFilter() === tag.id ? "bg-b-stripe" : ""
+                                  }`}
+                                >
+                                  <RpcTagChip tag={tag} />
+                                  <Show when={tagFilter() === tag.id}>
+                                    <CheckmarkIcon class="size-3.5 text-b-accent" />
+                                  </Show>
+                                </button>
+                              )}
+                            </For>
+                          </Show>
+                        </Popover>
+
+                        <button
+                          ref={capabilityFilterButton}
+                          type="button"
+                          onClick={() => setCapabilityFilterOpen(!capabilityFilterOpen())}
+                          class={filterButton(capabilityFilter() !== null)}
+                        >
+                          <Show when={capabilityFilter()} fallback="Capability">
+                            {(capability) => (
+                              <>
+                                <span class="text-b-ink/50">has</span>
+                                <span class="normal-case tracking-normal">
+                                  {formatRpcCapability(capability())}
+                                </span>
+                              </>
+                            )}
+                          </Show>
+                          <ChevronDownIcon class="size-3.5" />
+                        </button>
+                        <Popover
+                          open={capabilityFilterOpen()}
+                          onClose={() => setCapabilityFilterOpen(false)}
+                          anchor={capabilityFilterButton}
+                          class="max-h-96 w-64 overflow-y-auto py-2"
+                        >
+                          <For each={capabilityGroupsFor(chainRpcs().flatMap((rpc) => rpc.capabilities))}>
+                            {(group) => (
+                              <div class="pb-1">
+                                <p class="px-3 pt-1 pb-0.5 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/40">
+                                  {group.name}
+                                </p>
+                                <For each={group.capabilities}>
+                                  {(capability) => (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCapabilityFilter(
+                                          capabilityFilter() === capability ? null : capability,
+                                        );
+                                        setCapabilityFilterOpen(false);
+                                      }}
+                                      class={`flex w-full items-center justify-between px-3 py-1 text-left text-[0.7rem] hover:bg-b-stripe ${
+                                        capabilityFilter() === capability ? "bg-b-stripe text-b-ink" : "text-b-ink/70"
+                                      }`}
+                                    >
+                                      {formatRpcCapability(capability)}
+                                      <Show when={capabilityFilter() === capability}>
+                                        <CheckmarkIcon class="size-3.5 text-b-accent" />
+                                      </Show>
+                                    </button>
+                                  )}
+                                </For>
+                              </div>
                             )}
                           </For>
-                        </Show>
-                      </Popover>
-
-                      <button
-                        ref={capabilityFilterButton}
-                        type="button"
-                        onClick={() => setCapabilityFilterOpen(!capabilityFilterOpen())}
-                        class={filterButton(capabilityFilter() !== null)}
-                      >
-                        <Show when={capabilityFilter()} fallback="Capability">
-                          {(capability) => (
-                            <>
-                              <span class="text-b-ink/50">has</span>
-                              <span class="normal-case tracking-normal">
-                                {formatRpcCapability(capability())}
-                              </span>
-                            </>
-                          )}
-                        </Show>
-                        <ChevronDownIcon class="size-3.5" />
-                      </button>
-                      <Popover
-                        open={capabilityFilterOpen()}
-                        onClose={() => setCapabilityFilterOpen(false)}
-                        anchor={capabilityFilterButton}
-                        class="max-h-96 w-64 overflow-y-auto py-2"
-                      >
-                        <For each={capabilityGroupsFor(chainRpcs().flatMap((rpc) => rpc.capabilities))}>
-                          {(group) => (
-                            <div class="pb-1">
-                              <p class="px-3 pt-1 pb-0.5 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/40">
-                                {group.name}
-                              </p>
-                              <For each={group.capabilities}>
-                                {(capability) => (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setCapabilityFilter(
-                                        capabilityFilter() === capability ? null : capability,
-                                      );
-                                      setCapabilityFilterOpen(false);
-                                    }}
-                                    class={`flex w-full items-center justify-between px-3 py-1 text-left text-[0.7rem] hover:bg-b-stripe ${
-                                      capabilityFilter() === capability ? "bg-b-stripe text-b-ink" : "text-b-ink/70"
-                                    }`}
-                                  >
-                                    {formatRpcCapability(capability)}
-                                    <Show when={capabilityFilter() === capability}>
-                                      <CheckmarkIcon class="size-3.5 text-b-accent" />
-                                    </Show>
-                                  </button>
-                                )}
-                              </For>
-                            </div>
-                          )}
-                        </For>
-                      </Popover>
+                        </Popover>
+                      </Show>
 
                       <Show when={filtersActive()}>
                         <button
@@ -587,14 +629,18 @@ export default function ApplicationRpcsPage() {
                       }}
                     >
                       <div
-                        class={`${rpcRowGrid} sticky top-0 z-10 border-b border-b-border bg-b-field px-6 pt-3 pb-2 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/35`}
+                        class={`${isEvm() ? rpcRowGrid : svmRpcRowGrid} sticky top-0 z-10 border-b border-b-border bg-b-field px-6 pt-3 pb-2 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/35`}
                       >
                         <span />
                         <span>#</span>
-                        <span />
+                        <Show when={isEvm()}>
+                          <span />
+                        </Show>
                         <span>Provider</span>
                         <span>Endpoint</span>
-                        <span class="px-1">Tags</span>
+                        <Show when={isEvm()}>
+                          <span class="px-1">Tags</span>
+                        </Show>
                       </div>
 
                       <For each={visibleRpcIds()}>
@@ -605,32 +651,38 @@ export default function ApplicationRpcsPage() {
                                 <Show when={dragOverIndex() === index()}>
                                   <div class="h-0.5 bg-b-accent" />
                                 </Show>
-                                <RpcRow
-                                  rpc={rpc()}
-                                  index={chainRpcs().indexOf(rpc())}
-                                  providers={providers()}
-                                  providersHref={providersHref()}
-                                  policyHref={policyHref()}
-                                  environmentRpcs={environmentRpcs()}
-                                  tags={tags()}
-                                  tagsById={tagsById()}
-                                  checks={checks()}
-                                  draggable={!filtersActive() && !reordering()}
-                                  dragging={dragRpcId() === rpcId}
-                                  onDragStart={(event) => {
-                                    event.dataTransfer?.setData("text/plain", rpcId);
-                                    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-                                    setDragRpcId(rpcId);
-                                  }}
-                                  onDragEnd={() => {
-                                    setDragRpcId(null);
-                                    setDragOverIndex(null);
-                                  }}
-                                  onDelete={() => {
-                                    setDeleteError(null);
-                                    setRpcToDelete(rpc());
-                                  }}
-                                />
+                                <Show
+                                  when={isEvm()}
+                                  fallback={
+                                    <SvmRpcRow
+                                      rpc={rpc()}
+                                      index={chainRpcs().indexOf(rpc())}
+                                      providers={providers()}
+                                      draggable={!filtersActive() && !reordering()}
+                                      dragging={dragRpcId() === rpcId}
+                                      onDragStart={(event) => startDrag(event, rpcId)}
+                                      onDragEnd={endDrag}
+                                      onDelete={() => requestDeleteRpc(rpc())}
+                                    />
+                                  }
+                                >
+                                  <RpcRow
+                                    rpc={rpc()}
+                                    index={chainRpcs().indexOf(rpc())}
+                                    providers={providers()}
+                                    providersHref={providersHref()}
+                                    policyHref={policyHref()}
+                                    environmentRpcs={environmentRpcs()}
+                                    tags={tags()}
+                                    tagsById={tagsById()}
+                                    checks={checks()}
+                                    draggable={!filtersActive() && !reordering()}
+                                    dragging={dragRpcId() === rpcId}
+                                    onDragStart={(event) => startDrag(event, rpcId)}
+                                    onDragEnd={endDrag}
+                                    onDelete={() => requestDeleteRpc(rpc())}
+                                  />
+                                </Show>
                               </>
                             )}
                           </Show>
@@ -661,7 +713,7 @@ export default function ApplicationRpcsPage() {
                         </p>
                       </Show>
 
-                      <Show when={publicRpcsNotReady()}>
+                      <Show when={isEvm() && publicRpcsNotReady()}>
                         <div class="flex items-center gap-3 border-b border-b-border/50 px-6 py-3">
                           <LoadingSpinner class="size-3.5 text-b-ink/40" />
                           <span class="border border-b-accent/30 bg-b-accent/10 px-1.5 text-[0.6rem] font-bold uppercase tracking-wider text-b-accent">
@@ -703,7 +755,7 @@ export default function ApplicationRpcsPage() {
                     </div>
 
                     <CreateRpcModal
-                      open={createOpen()}
+                      open={isEvm() && createOpen()}
                       onClose={() => setCreateOpen(false)}
                       onCreated={() => setCreateOpen(false)}
                       chain={chain()}
@@ -715,6 +767,17 @@ export default function ApplicationRpcsPage() {
                       tags={tags()}
                       tagsById={tagsById()}
                       checks={checks()}
+                    />
+                    <CreateSvmRpcModal
+                      open={!isEvm() && createOpen()}
+                      onClose={() => setCreateOpen(false)}
+                      onCreated={() => setCreateOpen(false)}
+                      chain={chain()}
+                      environmentId={environment.selectedEnvironmentId() ?? ""}
+                      environmentName={selectedEnvironment()?.name ?? ""}
+                      providers={providers()}
+                      providersHref={providersHref()}
+                      chainRpcs={chainRpcs()}
                     />
                   </>
                 )}
@@ -739,7 +802,9 @@ export default function ApplicationRpcsPage() {
           Delete RPC
         </h3>
         <p class="mb-2 text-sm font-semibold text-b-ink/70">
-          Permanently delete this RPC with its manual tags and last probe?
+          {isSvmChain(rpcToDelete()?.chain ?? "")
+            ? "Permanently delete this RPC?"
+            : "Permanently delete this RPC with its manual tags and last probe?"}
         </p>
         <p class="mb-8 break-all font-mono text-xs text-b-ink/40">{rpcToDelete()?.address}</p>
         <Show when={deleteError()}>

@@ -2,14 +2,15 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import RpcTagChip from "../RpcTagChip";
 import LoadingSpinner from "../LoadingSpinner";
 import ChevronDownIcon from "../icons/ChevronDownIcon";
-import CopyIcon from "../icons/CopyIcon";
 import PinIcon from "../icons/PinIcon";
 import TrashIcon from "../icons/TrashIcon";
 import WarningIcon from "../icons/WarningIcon";
 import CapabilityList from "./CapabilityList";
 import ImpactSummary from "./ImpactSummary";
 import ManualTagsPopover from "./ManualTagsPopover";
+import RpcAddress from "./RpcAddress";
 import RpcEditPanel from "./RpcEditPanel";
+import RpcProviderName from "./RpcProviderName";
 import { useAuth } from "../../lib/auth";
 import {
   useApplicationData,
@@ -19,7 +20,6 @@ import {
   type RpcProviderSummary,
 } from "../../lib/application-data";
 import { apiRequest, errorMessage, formatRelativeTime } from "../../lib/api";
-import { createCopyFeedback } from "../../lib/createCopyFeedback";
 import { capabilityGroupsFor, sameCapabilities } from "../../lib/rpc-capabilities";
 import { describeUnmetConditions, rpcChangeImpact } from "../../lib/rpc-policy";
 
@@ -43,24 +43,9 @@ type RpcRowProps = {
   onDelete: () => void;
 };
 
-function splitAddress(address: string) {
-  try {
-    const url = new URL(address);
-    const path = url.pathname === "/" ? "" : url.pathname;
-    return {
-      scheme: url.protocol.startsWith("ws") ? "WS" : "HTTP",
-      host: url.host,
-      rest: `${path}${url.search}`,
-    };
-  } catch {
-    return { scheme: "?", host: address, rest: "" };
-  }
-}
-
 export default function RpcRow(props: RpcRowProps) {
   const auth = useAuth();
   const applicationData = useApplicationData();
-  const { copied, copy } = createCopyFeedback();
 
   const [expanded, setExpanded] = createSignal(false);
   const [editing, setEditing] = createSignal(false);
@@ -74,13 +59,10 @@ export default function RpcRow(props: RpcRowProps) {
 
   let tagsCell: HTMLDivElement | undefined;
 
-  const address = createMemo(() => splitAddress(props.rpc.address));
   const provider = () =>
     props.rpc.providerId
       ? (props.providers.find((item) => item.id === props.rpc.providerId) ?? null)
       : null;
-  const providerName = () => provider()?.name ?? "Public";
-  const isFallbackProvider = () => provider() === null;
 
   const validTags = () =>
     props.rpc.tagIds
@@ -229,50 +211,15 @@ export default function RpcRow(props: RpcRowProps) {
         <span class={`text-b-ink/40 transition-transform ${expanded() ? "" : "-rotate-90"}`}>
           <ChevronDownIcon class="size-3.5" />
         </span>
-        <span
-          class={`flex min-w-0 items-center gap-1 text-xs font-semibold ${
-            isFallbackProvider() ? "text-amber-300/90" : "text-b-ink/60"
-          }`}
-          title={
-            isFallbackProvider()
-              ? "No provider regex matched this URL — falling back to Public"
-              : providerName()
-          }
-        >
-          <Show when={isFallbackProvider()}>
-            <WarningIcon class="size-3 shrink-0" />
-          </Show>
-          <span class="truncate">{providerName()}</span>
-        </span>
-        <span class="group/endpoint flex min-w-0 items-center gap-2 text-xs">
-          <span
-            class={`shrink-0 border px-1 text-[0.55rem] font-bold tracking-wider ${
-              address().scheme === "WS"
-                ? "border-violet-400/30 text-violet-300/80"
-                : "border-b-ink/20 text-b-ink/50"
-            }`}
-          >
-            {address().scheme}
-          </span>
-          <span class="truncate" title={props.rpc.address}>
-            <span class="font-semibold text-b-ink">{address().host}</span>
-            <span class="text-b-ink/30">{address().rest}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => copy(props.rpc.address)}
-            class="shrink-0 text-b-ink/40 opacity-0 transition-opacity hover:text-b-ink focus-visible:opacity-100 group-hover/endpoint:opacity-100"
-            title={copied() ? "Copied" : "Copy URL"}
-          >
-            <CopyIcon class={`size-3.5 ${copied() ? "text-b-accent" : ""}`} />
-          </button>
+        <RpcProviderName provider={provider()} />
+        <RpcAddress address={props.rpc.address}>
           <Show when={differsFromProbe()}>
             <span
               class="size-1.5 shrink-0 rounded-full bg-amber-400/80"
               title="The selected capabilities differ from the last probe"
             />
           </Show>
-        </span>
+        </RpcAddress>
         <div
           ref={tagsCell}
           data-row-action

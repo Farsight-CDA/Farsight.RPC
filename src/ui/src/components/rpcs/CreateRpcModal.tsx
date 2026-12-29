@@ -1,4 +1,3 @@
-import { A } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import Modal from "../Modal";
 import RpcTagChip from "../RpcTagChip";
@@ -6,6 +5,7 @@ import LoadingSpinner from "../LoadingSpinner";
 import CheckmarkIcon from "../icons/CheckmarkIcon";
 import WarningIcon from "../icons/WarningIcon";
 import CapabilityList from "./CapabilityList";
+import DetectedProvider from "./DetectedProvider";
 import { useAuth } from "../../lib/auth";
 import {
   useApplicationData,
@@ -15,6 +15,7 @@ import {
   type RpcProviderSummary,
 } from "../../lib/application-data";
 import { apiRequest, errorMessage } from "../../lib/api";
+import { isRpcAddress } from "../../lib/rpc-address";
 import type { RpcCapabilityError } from "../../lib/rpc-capabilities";
 import { evaluateChainChecks, resolveProvider, resolveTags } from "../../lib/rpc-policy";
 
@@ -49,14 +50,6 @@ type CreateRpcModalProps = {
 
 // The server gives up after 20 seconds; the client waits a little longer to see its answer.
 const probeTimeoutMs = 25_000;
-
-function isRpcAddress(value: string): boolean {
-  try {
-    return ["http:", "https:", "ws:", "wss:"].includes(new URL(value.trim()).protocol);
-  } catch {
-    return false;
-  }
-}
 
 // RPCs are created from a probe: the detected capabilities are stored as they are and can be
 // overridden afterwards, while the provider is always resolved automatically from the URL.
@@ -317,32 +310,7 @@ export default function CreateRpcModal(props: CreateRpcModalProps) {
               <div class="grid gap-6 sm:grid-cols-2">
                 <div>
                   <p class={label}>Detected provider</p>
-                  <Show
-                    when={detectedProvider()}
-                    fallback={
-                      <div class="border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-300">
-                        <p class="flex items-center gap-1.5 font-bold uppercase tracking-wider">
-                          <WarningIcon class="size-3.5 shrink-0" />
-                          Public (fallback)
-                        </p>
-                        <p class="mt-1 text-[0.65rem] leading-relaxed text-amber-200/80">
-                          No provider regex matched this URL.{" "}
-                          <A href={props.providersHref} class="underline hover:text-amber-100">
-                            Manage provider patterns
-                          </A>
-                        </p>
-                      </div>
-                    }
-                  >
-                    {(provider) => (
-                      <div class="flex items-center justify-between gap-2 border border-b-border bg-b-paper px-3 py-2 text-sm font-semibold text-b-ink">
-                        <span class="truncate">{provider().name}</span>
-                        <span class="shrink-0 text-[0.65rem] font-bold uppercase tracking-wider text-b-ink/40">
-                          {provider().rateLimit} req/s
-                        </span>
-                      </div>
-                    )}
-                  </Show>
+                  <DetectedProvider provider={detectedProvider()} providersHref={props.providersHref} />
                 </div>
 
                 <div>

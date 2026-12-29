@@ -1,5 +1,6 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import LoadingSpinner from "../LoadingSpinner";
+import SegmentedControl from "../SegmentedControl";
 import CheckmarkIcon from "../icons/CheckmarkIcon";
 import PlusIcon from "../icons/PlusIcon";
 import SearchIcon from "../icons/SearchIcon";
@@ -8,7 +9,11 @@ import WarningIcon from "../icons/WarningIcon";
 import type { RpcCheckSeverity } from "../../lib/application-data";
 import { errorMessage } from "../../lib/api";
 
+export type ChainType = "Evm" | "Svm";
+
 type ChainSidebarProps = {
+  chainType: ChainType;
+  onChainTypeChange: (chainType: ChainType) => void;
   chains: readonly string[];
   inactiveChains: readonly string[];
   failing: ReadonlyMap<string, RpcCheckSeverity>;
@@ -76,6 +81,18 @@ export default function ChainSidebar(props: ChainSidebarProps) {
     setAddError(null);
   };
 
+  createEffect(
+    on(
+      () => props.chainType,
+      () => {
+        stopAdding();
+        setFilter("");
+        setFailingOnly(false);
+      },
+      { defer: true },
+    ),
+  );
+
   const addChains = async () => {
     setAddLoading(true);
     setAddError(null);
@@ -92,6 +109,18 @@ export default function ChainSidebar(props: ChainSidebarProps) {
   return (
     <aside class="flex max-h-[min(22rem,52vh)] min-h-0 w-full shrink-0 flex-col border-b border-b-border lg:max-h-none lg:w-56 lg:border-r lg:border-b-0">
       <div class="shrink-0 px-4 pt-4 pb-3">
+        <div class="mb-3">
+          <SegmentedControl<ChainType>
+            options={[
+              { value: "Evm", label: "EVM" },
+              { value: "Svm", label: "SVM" },
+            ]}
+            value={props.chainType}
+            onChange={props.onChainTypeChange}
+            disabled={addLoading()}
+            fill
+          />
+        </div>
         <div class="flex items-center justify-between">
           <span class="text-[0.65rem] font-bold uppercase tracking-[0.3em] text-b-accent">
             {adding() ? "Add chains" : "Chains"}
@@ -195,7 +224,9 @@ export default function ChainSidebar(props: ChainSidebarProps) {
                       : "border-transparent hover:bg-b-stripe"
                   }`}
                 >
-                  <StatusDot severity={props.failing.get(chain)} />
+                  <Show when={props.chainType === "Evm"}>
+                    <StatusDot severity={props.failing.get(chain)} />
+                  </Show>
                   <span
                     class={`min-w-0 flex-1 truncate font-['Anton',sans-serif] text-base tracking-wide ${
                       active() ? "text-b-ink" : "text-b-ink/70"

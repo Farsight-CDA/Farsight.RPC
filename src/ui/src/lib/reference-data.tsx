@@ -33,10 +33,18 @@ export type RpcErrorGroupSummary = {
   errors: string[];
 };
 
+// Chain names by chain type. Tags, checks, capabilities and probes only exist for EVM chains.
+export type ChainNames = {
+  evm: string[];
+  svm: string[];
+};
+
+const noChains: ChainNames = { evm: [], svm: [] };
+
 export type ReferenceDataSnapshot = {
   applications: ApplicationSummary[];
   wallets: WalletSummary[];
-  chains: string[];
+  chains: ChainNames;
   errorGroups: RpcErrorGroupSummary[];
 };
 
@@ -49,7 +57,11 @@ type ListController<T> = {
 type ReferenceDataContextValue = {
   applications: ListController<ApplicationSummary>;
   wallets: ListController<WalletSummary>;
-  chains: ListController<string>;
+  chains: {
+    data: Accessor<ChainNames>;
+    state: Accessor<LoadState>;
+    error: Accessor<Error | null>;
+  };
   errorGroups: ListController<RpcErrorGroupSummary>;
   isReferenceDataReady: Accessor<boolean>;
   load: (token?: string | null) => Promise<void>;
@@ -65,11 +77,11 @@ type ReferenceDataContextValue = {
 
 const ReferenceDataContext = createContext<ReferenceDataContextValue>();
 
-async function fetchReferenceList<T>(
+async function fetchReferenceData<T>(
   path: string,
   token: string,
   fallbackMessage: string,
-): Promise<T[]> {
+): Promise<T> {
   const response = await fetch(path, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -78,7 +90,15 @@ async function fetchReferenceList<T>(
     throw new Error(fallbackMessage);
   }
 
-  return response.json() as Promise<T[]>;
+  return response.json() as Promise<T>;
+}
+
+function fetchReferenceList<T>(
+  path: string,
+  token: string,
+  fallbackMessage: string,
+): Promise<T[]> {
+  return fetchReferenceData<T[]>(path, token, fallbackMessage);
 }
 
 export async function preloadReferenceData(
@@ -95,7 +115,11 @@ export async function preloadReferenceData(
       token,
       "Failed to load wallets",
     ),
-    fetchReferenceList<string>("/api/Chains", token, "Failed to load chains"),
+    fetchReferenceData<ChainNames>(
+      "/api/Chains",
+      token,
+      "Failed to load chains",
+    ),
     fetchReferenceList<RpcErrorGroupSummary>(
       "/api/RpcErrorGroups",
       token,
@@ -139,7 +163,7 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
   );
   const [walletsError, setWalletsError] = createSignal<Error | null>(null);
 
-  const [chains, setChains] = createSignal(initialData?.chains ?? []);
+  const [chains, setChains] = createSignal(initialData?.chains ?? noChains);
   const [chainsState, setChainsState] = createSignal<LoadState>(
     initialData ? "ready" : "idle",
   );
@@ -166,7 +190,7 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
     setWallets([]);
     setWalletsState("idle");
     setWalletsError(null);
-    setChains([]);
+    setChains(noChains);
     setChainsState("idle");
     setChainsError(null);
     setErrorGroups([]);
@@ -193,7 +217,7 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
       wallets().length > 0 && isRefresh ? "refreshing" : "pending",
     );
     setWalletsError(null);
-    setChainsState(chains().length > 0 && isRefresh ? "refreshing" : "pending");
+    setChainsState(chains().evm.length > 0 && isRefresh ? "refreshing" : "pending");
     setChainsError(null);
     setErrorGroupsState(
       errorGroups().length > 0 && isRefresh ? "refreshing" : "pending",
@@ -218,7 +242,7 @@ export function ReferenceDataProvider(props: ReferenceDataProviderProps) {
           token,
           "Failed to load wallets",
         ),
-        fetchReferenceList<string>(
+        fetchReferenceData<ChainNames>(
           "/api/Chains",
           token,
           "Failed to load chains",

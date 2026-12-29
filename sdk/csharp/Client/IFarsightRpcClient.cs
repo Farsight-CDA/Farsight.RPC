@@ -74,6 +74,30 @@ public partial interface IFarsightRpcClient
     }
 
     /// <summary>
+    /// Represents the possible outcomes of an SVM RPC lookup request.
+    /// </summary>
+    public closed record GetSvmRpcsResult
+    {
+        /// <summary>
+        /// Represents a successful SVM RPC lookup.
+        /// </summary>
+        /// <param name="Rpcs">The SVM RPC endpoints available to the provided API key in priority order, grouped by chain metadata. Chains without endpoints are omitted.</param>
+        /// <param name="Providers">The providers referenced by the returned RPC endpoints.</param>
+        public sealed record Success(
+            Dictionary<SvmChainMetadata, ImmutableArray<SvmRpcEndpoint>> Rpcs,
+            ImmutableArray<RpcProviderDto> Providers
+        ) : GetSvmRpcsResult;
+
+        /// <summary>
+        /// Represents a response where the provided API key was not found.
+        /// </summary>
+        public sealed record InvalidApiKey : GetSvmRpcsResult
+        {
+            internal static InvalidApiKey Instance { get; } = new();
+        }
+    }
+
+    /// <summary>
     /// Represents the possible outcomes of a wallet information request.
     /// </summary>
     public closed record GetWalletInfoResult
@@ -126,12 +150,20 @@ public partial interface IFarsightRpcClient
     }
 
     /// <summary>
-    /// Gets the RPC endpoints available to the provided API key.
+    /// Gets the EVM RPC endpoints available to the provided API key.
     /// </summary>
     /// <param name="apiKey">The API key used to authorize the request.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>The RPC endpoints and provider metadata for the provided API key.</returns>
     public Task<GetRpcsResult> GetRpcsAsync(string apiKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the SVM RPC endpoints available to the provided API key.
+    /// </summary>
+    /// <param name="apiKey">The API key used to authorize the request.</param>
+    /// <param name="cancellationToken">The token used to cancel the operation.</param>
+    /// <returns>The SVM RPC endpoints and provider metadata for the provided API key.</returns>
+    public Task<GetSvmRpcsResult> GetSvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets information about the wallet private key associated with a wallet API key.

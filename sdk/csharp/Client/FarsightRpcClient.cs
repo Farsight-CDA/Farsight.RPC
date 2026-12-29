@@ -97,6 +97,42 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         }
     }
 
+    public async Task<GetSvmRpcsResult> GetSvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/Rpcs/Svm");
+        request.Headers.Add(ApiKeyHeaders.API_KEY, apiKey);
+        using var response = await CreateClient().SendAsync(request, cancellationToken);
+
+        switch(response.StatusCode)
+        {
+            case HttpStatusCode.Forbidden:
+                return GetSvmRpcsResult.InvalidApiKey.Instance;
+            case HttpStatusCode.OK:
+                var result = await response.Content.ReadFromJsonAsync(FarsightRpcJsonContext.Default.ApiKeySvmRpcsDto, cancellationToken)
+                    ?? throw new InvalidOperationException("Null response");
+
+                var rpcs = result.Rpcs.ToDictionary(
+                    group => SvmChainRegistry.Chains.FirstOrDefault(x => x.Name == group.Key)
+                        ?? throw new InvalidOperationException($"RPC response referenced unknown SVM chain '{group.Key}'."),
+                    group => group.Value.Select(rpc => new SvmRpcEndpoint
+                    {
+                        Id = rpc.Id,
+                        Address = rpc.Address,
+                        Provider = result.Providers.FirstOrDefault(x => x.Id == rpc.ProviderId)
+                            ?? throw new InvalidOperationException($"RPC response referenced unknown provider '{rpc.ProviderId}'."),
+                        Order = rpc.Order,
+                    }).ToImmutableArray()
+                );
+
+                return new GetSvmRpcsResult.Success(rpcs, result.Providers);
+            default:
+                response.EnsureSuccessStatusCode();
+                throw new InvalidOperationException();
+        }
+    }
+
     public async Task<GetWalletInfoResult> GetWalletInfoAsync(string apiKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);

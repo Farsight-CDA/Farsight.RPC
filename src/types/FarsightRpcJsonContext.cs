@@ -10,6 +10,7 @@ namespace Farsight.Rpc.Types;
     Converters = [typeof(HexStringByteArrayConverter)]
 )]
 [JsonSerializable(typeof(ApiKeyRpcsDto))]
+[JsonSerializable(typeof(ApiKeySvmRpcsDto))]
 [JsonSerializable(typeof(RpcCapabilityError))]
 [JsonSerializable(typeof(RpcProbeResult))]
 [JsonSerializable(typeof(WalletInfoDto))]

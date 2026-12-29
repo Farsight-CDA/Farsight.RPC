@@ -62,6 +62,13 @@ if (result is IFarsightRpcClient.GetRpcsResult.Success ok)
     // ok.Providers: referenced providers
 }
 
+var svmResult = await client.GetSvmRpcsAsync("your-environment-scoped-api-key");
+
+if (svmResult is IFarsightRpcClient.GetSvmRpcsResult.Success svm)
+{
+    // svm.Rpcs: SVM chain metadata -> endpoints in priority order
+}
+
 var signResult = await client.SignAsync(
     "your-wallet-api-key",
     dataToSign

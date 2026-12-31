@@ -75,6 +75,7 @@ public static class EvmLogReaderExtensions
         /// <remarks>
         /// If the range fits into one request, it is read in a single request up to <paramref name="target"/>, which the backend serving it resolves itself,
         /// so a backend that is behind returns fewer blocks instead of incomplete ones.
+        /// If that request overwhelms the RPC, the range is read again with a smaller step size.
         /// </remarks>
         /// <param name="upperBound">A block number at or above the one <paramref name="target"/> resolves to, e.g. the <c>latest</c> block number from any RPC.</param>
         /// <param name="target">The block tag to read up to, e.g. <c>finalized</c>.</param>
@@ -113,12 +114,32 @@ public static class EvmLogReaderExtensions
             }
 
             long startTime = Stopwatch.GetTimestamp();
-            var targetLogs = await logs.GetAllAsync(
-                TargetHeight.Height(requestFromHeight),
-                target,
-                requestOptions: requestOptions,
-                cancellationToken: cancellationToken
-            );
+            ulong reducedStepSize = Math.Min(maxStepSize, upperBound - requestFromHeight + 1) / 4;
+            TLog[]? targetLogs = null;
+
+            try
+            {
+                targetLogs = await logs.GetAllAsync(
+                    TargetHeight.Height(requestFromHeight),
+                    target,
+                    requestOptions: requestOptions,
+                    cancellationToken: cancellationToken
+                );
+            }
+            catch(RpcOverwhelmedException) when(reducedStepSize > 1)
+            {
+            }
+
+            if(targetLogs is null)
+            {
+                await foreach(var batch in logs.ReadToTargetAsync(fromHeight, upperBound, target, reducedStepSize, requestOptions, cancellationToken))
+                {
+                    yield return batch;
+                }
+
+                yield break;
+            }
+
             var newLogs = targetLogs
                 .Where(log => log.Event.BlockNumber >= fromHeight)
                 .ToImmutableArray();

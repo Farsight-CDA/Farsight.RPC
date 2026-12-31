@@ -1,0 +1,6 @@
+# There are normally around 400. The metric is missing until the first refresh after a restart, which counts as zero.
+title: Farsight.RPC has few public RPCs
+expr: (sum(farsight_rpc_public_endpoints) or vector(0)) < 100
+for: 15m
+critical: false
+summary: "Only {{ $values.A.Value }} public RPCs are available."

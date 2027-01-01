@@ -1,5 +1,6 @@
 using EtherSharp.Client;
 using EtherSharp.Common.Exceptions;
+using EtherSharp.Contract;
 using EtherSharp.Numerics;
 using EtherSharp.Tx;
 using EtherSharp.Types;
@@ -17,9 +18,9 @@ public sealed class SimulateV1Check() : RpcCapabilityCheck(RpcCapability.Simulat
     private const ulong STORED_VALUE = 42;
 
     // Stores 42 in slot 0.
-    private static readonly byte[] _storeConstantCode = Convert.FromHexString("602A60005500");
+    private static readonly EvmRuntimeCode _storeConstantCode = new(Convert.FromHexString("602A60005500"));
     // Returns slot 0.
-    private static readonly byte[] _returnStorageCode = Convert.FromHexString("60005460005260206000F3");
+    private static readonly EvmRuntimeCode _returnStorageCode = new(Convert.FromHexString("60005460005260206000F3"));
 
     private static readonly ITxInput _probeCall = ITxInput.ForEthTransfer(_probeAddress, UInt256.Zero);
 
@@ -54,7 +55,7 @@ public sealed class SimulateV1Check() : RpcCapabilityCheck(RpcCapability.Simulat
         }
     }
 
-    private static SimulateCallOptions CreateCallOptions(byte[] code)
+    private static SimulateCallOptions CreateCallOptions(EvmRuntimeCode code)
         => new SimulateCallOptions
         {
             StateOverrides = new Dictionary<Address, AccountOverride>

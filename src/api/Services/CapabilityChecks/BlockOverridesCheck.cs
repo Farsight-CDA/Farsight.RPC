@@ -1,5 +1,6 @@
 using EtherSharp.Client;
 using EtherSharp.Common.Exceptions;
+using EtherSharp.Contract;
 using EtherSharp.Numerics;
 using EtherSharp.RPC.Modules.Eth;
 using EtherSharp.Types;
@@ -16,10 +17,10 @@ public sealed class BlockOverridesCheck() : RpcCapabilityCheck(RpcCapability.Blo
     private const uint BLOCK_OVERRIDE_TIMESTAMP = 4_102_444_800;
 
     // Returns TIMESTAMP.
-    private static readonly byte[] _returnTimestampCode = Convert.FromHexString("4260005260206000F3");
+    private static readonly EvmRuntimeCode _returnTimestampCode = new(Convert.FromHexString("4260005260206000F3"));
     // Stops only if TIMESTAMP matches the override; otherwise reverts.
-    private static readonly byte[] _requireTimestampCode =
-        Convert.FromHexString($"4263{BLOCK_OVERRIDE_TIMESTAMP:X8}14600F5760006000FD5B00");
+    private static readonly EvmRuntimeCode _requireTimestampCode =
+        new(Convert.FromHexString($"4263{BLOCK_OVERRIDE_TIMESTAMP:X8}14600F5760006000FD5B00"));
 
     public override async Task<CapabilityProbeResult> RunAsync(
         IEtherClient client,
@@ -88,7 +89,7 @@ public sealed class BlockOverridesCheck() : RpcCapabilityCheck(RpcCapability.Blo
         }
     }
 
-    private static CallOptions CreateCallOptions(byte[] code)
+    private static CallOptions CreateCallOptions(EvmRuntimeCode code)
         => new CallOptions
         {
             TargetHeight = TargetHeight.Latest,

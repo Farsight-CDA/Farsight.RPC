@@ -32,6 +32,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<RpcCheck> RpcChecks => Set<RpcCheck>();
     public DbSet<RpcCheckRequirement> RpcCheckRequirements => Set<RpcCheckRequirement>();
 
+    // Call once per configuration change in the same transaction. A null ID updates all applications.
+    public Task IncrementRpcConfigurationVersionAsync(Guid? applicationId, CancellationToken ct)
+        => ConsumerApplications
+            .Where(application => applicationId == null || application.Id == applicationId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RpcConfigurationVersion, x => x.RpcConfigurationVersion + 1), ct);
+
     public async Task<bool> AllTagsExistAsync(Guid applicationId, ImmutableArray<Guid> tagIds, CancellationToken ct)
     {
         int existingTagCount = await RpcTags

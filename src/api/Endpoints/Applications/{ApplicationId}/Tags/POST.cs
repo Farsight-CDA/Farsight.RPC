@@ -135,7 +135,10 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
 
         try
         {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
             await dbContext.SaveChangesAsync(ct);
+            await dbContext.IncrementRpcConfigurationVersionAsync(req.ApplicationId, ct);
+            await transaction.CommitAsync(ct);
         }
         catch(DbUpdateException ex) when(ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {

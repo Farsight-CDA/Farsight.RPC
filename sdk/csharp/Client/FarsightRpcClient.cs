@@ -6,7 +6,9 @@ using Farsight.Rpc.Types.Evm;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using static Farsight.Rpc.Sdk.Client.IFarsightRpcClient;
 
@@ -42,16 +44,17 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         ConfigureClient(_httpClient, options);
     }
 
-    public async Task<GetEvmRpcsResult> GetEvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default)
+    public async Task<GetEvmRpcsResult> GetEvmRpcsAsync(
+        string apiKey, EntityTagHeaderValue? ifNoneMatch = null, CancellationToken cancellationToken = default
+    )
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/Rpcs");
-        request.Headers.Add(ApiKeyHeaders.API_KEY, apiKey);
+        using var request = CreateRpcRequest("/api/Rpcs", apiKey, ifNoneMatch);
         using var response = await CreateClient().SendAsync(request, cancellationToken);
 
         switch(response.StatusCode)
         {
+            case HttpStatusCode.NotModified when ifNoneMatch is not null:
+                return GetEvmRpcsResult.NotModified.Instance;
             case HttpStatusCode.Forbidden:
                 return GetEvmRpcsResult.InvalidApiKey.Instance;
             case HttpStatusCode.OK:
@@ -90,23 +93,24 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
                     _ => throw new InvalidOperationException($"RPC response reported unknown public RPC status '{result.PublicRpcsStatus}'.")
                 };
 
-                return new GetEvmRpcsResult.Success(rpcs, publicRpcs, result.Providers, result.ErrorGroups);
+                return new GetEvmRpcsResult.Success(rpcs, publicRpcs, result.Providers, result.ErrorGroups, response.Headers.ETag);
             default:
                 response.EnsureSuccessStatusCode();
                 throw new InvalidOperationException();
         }
     }
 
-    public async Task<GetSvmRpcsResult> GetSvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default)
+    public async Task<GetSvmRpcsResult> GetSvmRpcsAsync(
+        string apiKey, EntityTagHeaderValue? ifNoneMatch = null, CancellationToken cancellationToken = default
+    )
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/Rpcs/Svm");
-        request.Headers.Add(ApiKeyHeaders.API_KEY, apiKey);
+        using var request = CreateRpcRequest("/api/Rpcs/Svm", apiKey, ifNoneMatch);
         using var response = await CreateClient().SendAsync(request, cancellationToken);
 
         switch(response.StatusCode)
         {
+            case HttpStatusCode.NotModified when ifNoneMatch is not null:
+                return GetSvmRpcsResult.NotModified.Instance;
             case HttpStatusCode.Forbidden:
                 return GetSvmRpcsResult.InvalidApiKey.Instance;
             case HttpStatusCode.OK:
@@ -126,7 +130,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
                     }).ToImmutableArray()
                 );
 
-                return new GetSvmRpcsResult.Success(rpcs, result.Providers);
+                return new GetSvmRpcsResult.Success(rpcs, result.Providers, response.Headers.ETag);
             default:
                 response.EnsureSuccessStatusCode();
                 throw new InvalidOperationException();
@@ -286,12 +290,26 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
 
     private async Task<ApiKeyEvmRpcs> LoadEvmRpcsAsync(string apiKey)
     {
-        var result = await GetEvmRpcsAsync(apiKey, _disposeCts.Token);
+        var result = await GetEvmRpcsAsync(apiKey, cancellationToken: _disposeCts.Token);
         return result switch
         {
             GetEvmRpcsResult.Success success => new ApiKeyEvmRpcs(success),
+            GetEvmRpcsResult.NotModified => throw new UnreachableException("The initial lookup sends no ETag."),
             GetEvmRpcsResult.InvalidApiKey => throw new InvalidOperationException("The Farsight RPC API key was rejected."),
         };
+    }
+
+    private static HttpRequestMessage CreateRpcRequest(string path, string apiKey, EntityTagHeaderValue? ifNoneMatch)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Add(ApiKeyHeaders.API_KEY, apiKey);
+        if(ifNoneMatch is not null)
+        {
+            request.Headers.IfNoneMatch.Add(ifNoneMatch);
+        }
+
+        return request;
     }
 
     private HttpClient CreateClient()

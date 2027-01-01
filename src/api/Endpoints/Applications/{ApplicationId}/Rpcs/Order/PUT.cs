@@ -106,6 +106,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
             ThrowError("RPCs changed while their order was being updated.", 409);
         }
 
+        await dbContext.IncrementRpcConfigurationVersionAsync(req.ApplicationId, ct);
         await transaction.CommitAsync(ct);
         await Send.NoContentAsync(ct);
     }

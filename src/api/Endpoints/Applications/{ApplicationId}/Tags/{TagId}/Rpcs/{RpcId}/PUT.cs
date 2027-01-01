@@ -93,7 +93,14 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 
         manualTag.Assign(rpc);
 
-        await dbContext.SaveChangesAsync(ct);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        if(await dbContext.SaveChangesAsync(ct) > 0)
+        {
+            await dbContext.IncrementRpcConfigurationVersionAsync(req.ApplicationId, ct);
+        }
+
+        await transaction.CommitAsync(ct);
+
         await Send.NoContentAsync(ct);
     }
 }

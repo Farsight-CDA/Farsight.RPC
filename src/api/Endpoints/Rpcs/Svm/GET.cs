@@ -1,11 +1,12 @@
 using Farsight.Chains;
 using Farsight.Rpc.Api.Persistence;
+using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Api.Services;
 using Farsight.Rpc.Types;
 using FastEndpoints;
-using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Immutable;
+using System.Data;
 
 namespace Farsight.Rpc.Api.Endpoints.Rpcs.Svm;
 
@@ -15,16 +16,6 @@ public sealed class GET(AppDbContext dbContext) : Endpoint<GET.Request, ApiKeySv
         [property: FromHeader(ApiKeyHeaders.API_KEY)] string ApiKey
     );
 
-    public sealed class Validator : Validator<Request>
-    {
-        public Validator()
-        {
-            RuleFor(x => x.ApiKey)
-                .NotNull()
-                .WithMessage("API key is required.");
-        }
-    }
-
     public override void Configure()
     {
         Get("/api/Rpcs/Svm");
@@ -33,22 +24,39 @@ public sealed class GET(AppDbContext dbContext) : Endpoint<GET.Request, ApiKeySv
 
     public override async Task HandleAsync(Request req, CancellationToken ct)
     {
-        var key = await dbContext.ConsumerApiKeys
-            .Where(k => k.Key == req.ApiKey)
+        // Read the version and the RPC list from the same snapshot.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var configuration = await dbContext.ConsumerApiKeys
+            .Where(k => k.Key == req.ApiKey && k.Environment!.ApplicationId == k.ApplicationId)
+            .Select(k => new { Key = k, k.Environment!.Chains, k.Application!.RpcConfigurationVersion })
             .SingleOrDefaultAsync(ct);
 
-        if(key is null)
+        if(configuration is null)
         {
             ThrowError("API key not found.", 403);
         }
 
-        string[] environmentChains = await dbContext.ApplicationEnvironments
-            .AsNoTracking()
-            .Where(environment => environment.ApplicationId == key.ApplicationId && environment.Id == key.EnvironmentId)
-            .Select(environment => environment.Chains)
-            .SingleAsync(ct);
+        var key = configuration.Key;
+        bool matches = RpcETag.SetAndMatch(HttpContext, key.EnvironmentId, $"svm-{configuration.RpcConfigurationVersion}");
+        var response = matches ? null : await LoadAsync(key, configuration.Chains, ct);
+        await transaction.CommitAsync(ct);
 
-        string[] svmChains = [.. environmentChains.Where(SvmChainRegistry.IsRegisteredChain)];
+        // Update usage outside the snapshot to avoid conflicts between concurrent requests.
+        key.LastUsedAt = DateTimeOffset.UtcNow;
+        await dbContext.SaveChangesAsync(ct);
+
+        if(response is null)
+        {
+            await Send.NotModifiedAsync(ct);
+            return;
+        }
+
+        await Send.OkAsync(response, ct);
+    }
+
+    private async Task<ApiKeySvmRpcsDto> LoadAsync(ConsumerApiKey key, string[] chains, CancellationToken ct)
+    {
+        string[] svmChains = [.. chains.Where(SvmChainRegistry.IsRegisteredChain)];
 
         var rpcs = await dbContext.Rpcs
             .AsNoTracking()
@@ -62,9 +70,6 @@ public sealed class GET(AppDbContext dbContext) : Endpoint<GET.Request, ApiKeySv
             .AsNoTracking()
             .Where(provider => provider.ApplicationId == key.ApplicationId)
             .ToArrayAsync(ct);
-
-        key.LastUsedAt = DateTimeOffset.UtcNow;
-        await dbContext.SaveChangesAsync(ct);
 
         var matcher = new RpcProviderMatcher(allProviders);
         var matchedRpcs = rpcs
@@ -92,6 +97,6 @@ public sealed class GET(AppDbContext dbContext) : Endpoint<GET.Request, ApiKeySv
             .OrderBy(static provider => provider.Name, StringComparer.OrdinalIgnoreCase)
             .ToImmutableArray();
 
-        await Send.OkAsync(new ApiKeySvmRpcsDto(responseRpcs, providers), ct);
+        return new ApiKeySvmRpcsDto(responseRpcs, providers);
     }
 }

@@ -106,6 +106,11 @@ namespace Farsight.Rpc.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .UseCollation("name_case_insensitive");
 
+                    b.Property<long>("RpcConfigurationVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name")

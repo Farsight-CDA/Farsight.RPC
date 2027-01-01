@@ -3,6 +3,7 @@ using Farsight.Chains;
 using Farsight.Rpc.Sdk.Evm;
 using Farsight.Rpc.Types;
 using System.Collections.Immutable;
+using System.Net.Http.Headers;
 
 namespace Farsight.Rpc.Sdk.Client;
 
@@ -24,12 +25,22 @@ public partial interface IFarsightRpcClient
         /// </param>
         /// <param name="Providers">The providers referenced by the returned RPC endpoints.</param>
         /// <param name="ErrorGroups">The globally configured RPC error groups.</param>
+        /// <param name="ETag">The server's validator for this configuration, if available.</param>
         public sealed record Success(
             Dictionary<EvmChainMetadata, ImmutableArray<EvmRpcEndpoint>> Rpcs,
             PublicRpcsState PublicRpcs,
             ImmutableArray<RpcProviderDto> Providers,
-            ImmutableArray<RpcErrorGroupDto> ErrorGroups
+            ImmutableArray<RpcErrorGroupDto> ErrorGroups,
+            EntityTagHeaderValue? ETag = null
         ) : GetEvmRpcsResult;
+
+        /// <summary>
+        /// The supplied ETag matched the current EVM configuration (HTTP 304).
+        /// </summary>
+        public sealed record NotModified : GetEvmRpcsResult
+        {
+            internal static NotModified Instance { get; } = new();
+        }
 
         /// <summary>
         /// Represents a response where the provided API key was not found.
@@ -83,10 +94,20 @@ public partial interface IFarsightRpcClient
         /// </summary>
         /// <param name="Rpcs">The SVM RPC endpoints available to the provided API key in priority order, grouped by chain metadata. Chains without endpoints are omitted.</param>
         /// <param name="Providers">The providers referenced by the returned RPC endpoints.</param>
+        /// <param name="ETag">The server's validator for this configuration, if available.</param>
         public sealed record Success(
             Dictionary<SvmChainMetadata, ImmutableArray<SvmRpcEndpoint>> Rpcs,
-            ImmutableArray<RpcProviderDto> Providers
+            ImmutableArray<RpcProviderDto> Providers,
+            EntityTagHeaderValue? ETag = null
         ) : GetSvmRpcsResult;
+
+        /// <summary>
+        /// The supplied ETag matched the current SVM configuration (HTTP 304).
+        /// </summary>
+        public sealed record NotModified : GetSvmRpcsResult
+        {
+            internal static NotModified Instance { get; } = new();
+        }
 
         /// <summary>
         /// Represents a response where the provided API key was not found.
@@ -153,17 +174,23 @@ public partial interface IFarsightRpcClient
     /// Gets the EVM RPC endpoints available to the provided API key.
     /// </summary>
     /// <param name="apiKey">The API key used to authorize the request.</param>
+    /// <param name="ifNoneMatch">The ETag from a previous EVM lookup for this API key, or null for a full response.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>The EVM RPC endpoints and provider metadata for the provided API key.</returns>
-    public Task<GetEvmRpcsResult> GetEvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default);
+    /// <returns>The EVM lookup result, including <see cref="GetEvmRpcsResult.NotModified"/> if the ETag matches.</returns>
+    public Task<GetEvmRpcsResult> GetEvmRpcsAsync(
+        string apiKey, EntityTagHeaderValue? ifNoneMatch = null, CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Gets the SVM RPC endpoints available to the provided API key.
     /// </summary>
     /// <param name="apiKey">The API key used to authorize the request.</param>
+    /// <param name="ifNoneMatch">The ETag from a previous SVM lookup for this API key, or null for a full response.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
-    /// <returns>The SVM RPC endpoints and provider metadata for the provided API key.</returns>
-    public Task<GetSvmRpcsResult> GetSvmRpcsAsync(string apiKey, CancellationToken cancellationToken = default);
+    /// <returns>The SVM lookup result, including <see cref="GetSvmRpcsResult.NotModified"/> if the ETag matches.</returns>
+    public Task<GetSvmRpcsResult> GetSvmRpcsAsync(
+        string apiKey, EntityTagHeaderValue? ifNoneMatch = null, CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Gets information about the wallet private key associated with a wallet API key.
@@ -202,7 +229,7 @@ public partial interface IFarsightRpcClient
     /// <param name="chain">The chain whose RPC endpoints the transport uses.</param>
     /// <param name="serviceProvider">The service provider of the EtherSharp client the transport is registered with.</param>
     /// <param name="configure">Configures the transport tags, optional subscriptions tag, and request routing.</param>
-    /// <returns>A transport that routes requests across transports created by <see cref="CreateEvmTransport(string, EvmChainMetadata, string, IServiceProvider, int?)"/>.</returns>
+    /// <returns>A transport that routes requests across transports created by <see cref="CreateEvmTransport(String, EvmChainMetadata, String, IServiceProvider, Int32?)"/>.</returns>
     public IRPCTransport CreateEvmTransport(
         string apiKey, EvmChainMetadata chain, IServiceProvider serviceProvider, Action<EvmRpcTransportBuilder> configure
     );

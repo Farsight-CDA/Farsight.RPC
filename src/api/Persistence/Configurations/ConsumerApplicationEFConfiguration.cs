@@ -20,6 +20,8 @@ public sealed class ConsumerApplicationEFConfiguration : IEntityTypeConfiguratio
             .HasMaxLength(7)
             .HasDefaultValue("#6B7280");
 
+        entity.Property(x => x.RpcConfigurationVersion).HasDefaultValue(0L);
+
         entity.HasMany(x => x.ApiKeys)
             .WithOne(x => x.Application)
             .HasForeignKey(x => x.ApplicationId);

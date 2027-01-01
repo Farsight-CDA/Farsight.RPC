@@ -1,12 +1,13 @@
 using Farsight.Chains;
 using Farsight.Common.Extensions;
 using Farsight.Rpc.Api.Persistence;
+using Farsight.Rpc.Api.Persistence.Entities;
 using Farsight.Rpc.Api.Services;
 using Farsight.Rpc.Types;
 using FastEndpoints;
-using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Immutable;
+using System.Data;
 
 namespace Farsight.Rpc.Api.Endpoints.Rpcs;
 
@@ -16,16 +17,6 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
         [property: FromHeader(ApiKeyHeaders.API_KEY)] string ApiKey
     );
 
-    public sealed class Validator : Validator<Request>
-    {
-        public Validator()
-        {
-            RuleFor(x => x.ApiKey)
-                .NotNull()
-                .WithMessage("API key is required.");
-        }
-    }
-
     public override void Configure()
     {
         Get("/api/Rpcs");
@@ -34,22 +25,43 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
 
     public override async Task HandleAsync(Request req, CancellationToken ct)
     {
-        var key = await dbContext.ConsumerApiKeys
-            .Where(k => k.Key == req.ApiKey)
+        // Read the version and the RPC list from the same snapshot.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var configuration = await dbContext.ConsumerApiKeys
+            .Where(k => k.Key == req.ApiKey && k.Environment!.ApplicationId == k.ApplicationId)
+            .Select(k => new { Key = k, k.Environment!.Chains, k.Environment.EnablePublicRpcs, k.Application!.RpcConfigurationVersion })
             .SingleOrDefaultAsync(ct);
 
-        if(key is null)
+        if(configuration is null)
         {
             ThrowError("API key not found.", 403);
         }
 
-        var environment = await dbContext.ApplicationEnvironments
-            .AsNoTracking()
-            .Where(environment => environment.ApplicationId == key.ApplicationId && environment.Id == key.EnvironmentId)
-            .Select(environment => new { environment.Chains, environment.EnablePublicRpcs })
-            .SingleAsync(ct);
+        var key = configuration.Key;
+        var state = configuration.EnablePublicRpcs ? publicRpcRegistry.State : PublicRpcRegistryState.Disabled.Instance;
+        string registryVersion = state is PublicRpcRegistryState.Ready ready ? ready.UpdatedAt.UtcTicks.ToString() : state.Status.ToString();
+        bool matches = RpcETag.SetAndMatch(HttpContext, key.EnvironmentId, $"evm-{configuration.RpcConfigurationVersion}-{registryVersion}");
+        var response = matches ? null : await LoadAsync(key, configuration.Chains, state, ct);
+        await transaction.CommitAsync(ct);
 
-        string[] evmChains = [.. environment.Chains.Where(EvmChainRegistry.IsRegisteredChain)];
+        // Update usage outside the snapshot to avoid conflicts between concurrent requests.
+        key.LastUsedAt = DateTimeOffset.UtcNow;
+        await dbContext.SaveChangesAsync(ct);
+
+        if(response is null)
+        {
+            await Send.NotModifiedAsync(ct);
+            return;
+        }
+
+        await Send.OkAsync(response, ct);
+    }
+
+    private async Task<ApiKeyEvmRpcsDto> LoadAsync(
+        ConsumerApiKey key, string[] chains, PublicRpcRegistryState publicRpcsState, CancellationToken ct
+    )
+    {
+        string[] evmChains = [.. chains.Where(EvmChainRegistry.IsRegisteredChain)];
 
         var rpcs = await dbContext.Rpcs
             .AsNoTracking()
@@ -85,9 +97,6 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
             .ToArrayAsync(ct))
             .AsImmutable();
 
-        key.LastUsedAt = DateTimeOffset.UtcNow;
-        await dbContext.SaveChangesAsync(ct);
-
         var responseRpcs = resolvedRpcs
             .GroupBy(static item => item.Rpc.Chain)
             .ToDictionary(
@@ -95,9 +104,6 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 static group => group.Select(MapRpc).ToImmutableArray()
             );
 
-        var publicRpcsState = environment.EnablePublicRpcs
-            ? publicRpcRegistry.State
-            : PublicRpcRegistryState.Disabled.Instance;
         var readyPublicRpcs = publicRpcsState as PublicRpcRegistryState.Ready;
 
         var publicRpcs = readyPublicRpcs is null
@@ -107,14 +113,14 @@ public sealed class GET(AppDbContext dbContext, PublicRpcRegistry publicRpcRegis
                 .Where(group => group.Rpcs.Length > 0)
                 .ToDictionary(group => group.Chain, group => group.Rpcs);
 
-        await Send.OkAsync(new ApiKeyEvmRpcsDto(
+        return new ApiKeyEvmRpcsDto(
             responseRpcs,
             publicRpcs,
             publicRpcsState.Status,
             readyPublicRpcs?.UpdatedAt,
             providers,
             errorGroups
-        ), ct);
+        );
     }
 
     private static EvmRpcEndpointDto MapRpc(RpcResolution.ResolvedRpc item)

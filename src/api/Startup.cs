@@ -94,6 +94,11 @@ public partial class Startup : FarsightStartup
         }
 
         int updatedConfigurations = await dbContext.SaveChangesAsync(cancellationToken);
+        if(deletedRpcs > 0 || updatedConfigurations > 0)
+        {
+            await dbContext.IncrementRpcConfigurationVersionAsync(applicationId: null, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
 
         _logger.Application.DeprecatedChainsCleanedUp(deletedRpcs, updatedConfigurations);

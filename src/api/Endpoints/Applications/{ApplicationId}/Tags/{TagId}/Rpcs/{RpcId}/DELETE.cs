@@ -38,6 +38,7 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
             ThrowError("Automatic tags cannot be unassigned manually.");
         }
 
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
         int deletedRows = await dbContext.RpcTagAssignments
             .Where(assignment => assignment.TagId == req.TagId && assignment.RpcId == req.RpcId)
             .ExecuteDeleteAsync(ct);
@@ -47,6 +48,8 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
             ThrowError("RPC is not assigned to this tag.", 404);
         }
 
+        await dbContext.IncrementRpcConfigurationVersionAsync(req.ApplicationId, ct);
+        await transaction.CommitAsync(ct);
         await Send.NoContentAsync(ct);
     }
 }

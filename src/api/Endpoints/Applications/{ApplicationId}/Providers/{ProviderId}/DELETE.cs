@@ -43,6 +43,7 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
             ThrowError("RPC provider not found.", 404);
         }
 
+        await dbContext.IncrementRpcConfigurationVersionAsync(req.ApplicationId, ct);
         await transaction.CommitAsync(ct);
         await Send.NoContentAsync(ct);
     }

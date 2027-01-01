@@ -69,7 +69,13 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 
         try
         {
-            await dbContext.SaveChangesAsync(ct);
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+            if(await dbContext.SaveChangesAsync(ct) > 0)
+            {
+                await dbContext.IncrementRpcConfigurationVersionAsync(req.ApplicationId, ct);
+            }
+
+            await transaction.CommitAsync(ct);
         }
         catch(DbUpdateException ex) when(ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {

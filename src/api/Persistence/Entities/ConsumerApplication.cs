@@ -9,6 +9,8 @@ public sealed record ConsumerApplication
 
     public string Color { get; set; } = "#6B7280";
 
+    public long RpcConfigurationVersion { get; private set; }
+
     //Navigation Property
     public List<ApplicationEnvironment>? Environments { get; private set; }
 

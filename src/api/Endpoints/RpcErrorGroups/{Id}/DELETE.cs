@@ -19,6 +19,7 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
 
     public override async Task HandleAsync(Request req, CancellationToken ct)
     {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
         int deletedRows = await dbContext.RpcErrorGroups
             .Where(group => group.Id == req.RpcErrorGroupId)
             .ExecuteDeleteAsync(ct);
@@ -28,6 +29,8 @@ public sealed class DELETE(AppDbContext dbContext) : Endpoint<DELETE.Request>
             ThrowError("RPC error group not found.", 404);
         }
 
+        await dbContext.IncrementRpcConfigurationVersionAsync(applicationId: null, ct);
+        await transaction.CommitAsync(ct);
         await Send.NoContentAsync(ct);
     }
 }

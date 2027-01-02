@@ -74,7 +74,8 @@ public sealed class EvmRpcErrorClassifier
                 return new RpcFailure(RpcFailureKind.Timeout, current.Message);
             }
 
-            if(current is HttpRequestException { StatusCode: null } or IOException or SocketException or WebSocketException)
+            if(current is HttpRequestException { StatusCode: null } or IOException or SocketException or WebSocketException
+                or RpcTransportException { HttpStatusCode: null, Message: "The WebSocket is not connected." })
             {
                 return new RpcFailure(RpcFailureKind.Transient, current.Message);
             }

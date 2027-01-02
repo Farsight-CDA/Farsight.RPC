@@ -211,6 +211,7 @@ public partial interface IFarsightRpcClient
 
     /// <summary>
     /// Creates an EtherSharp transport for the RPC endpoints of a chain that carry the provided tag.
+    /// Initialization waits for the first ready endpoint. The others connect in the background.
     /// </summary>
     /// <param name="apiKey">The API key used to authorize the request.</param>
     /// <param name="chain">The chain whose RPC endpoints the transport uses.</param>

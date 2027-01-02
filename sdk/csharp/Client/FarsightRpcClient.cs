@@ -6,7 +6,6 @@ using Farsight.Rpc.Types.Evm;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -14,7 +13,7 @@ using static Farsight.Rpc.Sdk.Client.IFarsightRpcClient;
 
 namespace Farsight.Rpc.Sdk.Client;
 
-public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
+public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable, IAsyncDisposable
 {
     private static readonly TimeSpan _evmEndpointCooldown = TimeSpan.FromSeconds(30);
 
@@ -22,11 +21,11 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
     private readonly HttpClient? _httpClient;
     private readonly EvmRpcResiliencyOptions _resiliencyOptions;
 
-    // Loaded once per API key and shared by all of its EVM transports
+    private readonly TimeSpan? _refreshInterval;
     private readonly Lock _evmRpcsLock = new Lock();
-    private readonly Dictionary<string, Task<ApiKeyEvmRpcs>> _evmRpcs = [];
+    private readonly Dictionary<string, EvmRpcPool> _evmRpcs = [];
     private readonly CancellationTokenSource _disposeCts = new CancellationTokenSource();
-    private bool _isDisposed;
+    private Task? _shutdown;
 
     internal FarsightRpcClient(IHttpClientFactory httpClientFactory, FarsightRpcOptions options)
     {
@@ -34,6 +33,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         ArgumentNullException.ThrowIfNull(options);
         _httpClientFactory = httpClientFactory;
         _resiliencyOptions = options.EvmResiliency;
+        _refreshInterval = options.EvmRefreshInterval;
     }
 
     public FarsightRpcClient(FarsightRpcOptions options)
@@ -41,6 +41,7 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
         ArgumentNullException.ThrowIfNull(options);
         _httpClient = new HttpClient();
         _resiliencyOptions = options.EvmResiliency;
+        _refreshInterval = options.EvmRefreshInterval;
         ConfigureClient(_httpClient, options);
     }
 
@@ -203,15 +204,19 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxConcurrency, nameof(maxConcurrentRequests));
         }
 
-        return new FallbackEvmRpcTransport(
-            async ct => (await GetCachedEvmRpcsAsync(apiKey, ct)).CreateEndpoints(chain, tag, _resiliencyOptions, serviceProvider),
-            _resiliencyOptions.RequestTimeout,
-            _evmEndpointCooldown,
-            chain.Name,
-            tag,
-            maxConcurrentRequests,
-            serviceProvider.GetService<ILoggerFactory>()
-        );
+        var loggerFactory = serviceProvider.GetService<ILoggerFactory>();
+        EvmRpcPool pool;
+        lock(_evmRpcsLock)
+        {
+            ObjectDisposedException.ThrowIf(_disposeCts.IsCancellationRequested, this);
+            if(!_evmRpcs.TryGetValue(apiKey, out pool!))
+            {
+                pool = new EvmRpcPool(this, apiKey, _refreshInterval, loggerFactory?.CreateLogger<EvmRpcPool>(), _disposeCts.Token);
+                _evmRpcs.Add(apiKey, pool);
+            }
+        }
+
+        return new FallbackEvmRpcTransport(pool, _resiliencyOptions, serviceProvider, _evmEndpointCooldown, chain, tag, maxConcurrentRequests);
     }
 
     public IRPCTransport CreateEvmTransport(
@@ -231,72 +236,21 @@ public sealed class FarsightRpcClient : IFarsightRpcClient, IDisposable
     }
 
     public void Dispose()
+        => _ = DisposeAsync().AsTask();
+
+    public ValueTask DisposeAsync()
     {
         lock(_evmRpcsLock)
         {
-            if(_isDisposed)
+            if(_shutdown is null)
             {
-                return;
+                _disposeCts.Cancel();
+                _httpClient?.Dispose();
+                _shutdown = Task.WhenAll(_evmRpcs.Values.Select(static pool => pool.UnregisterAsync().AsTask()));
             }
 
-            _isDisposed = true;
-            foreach(var load in _evmRpcs.Values)
-            {
-                _ = load.ContinueWith(
-                    static load => load.Result.Dispose(),
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnRanToCompletion,
-                    TaskScheduler.Default
-                );
-            }
+            return new ValueTask(_shutdown);
         }
-
-        _disposeCts.Cancel();
-        _httpClient?.Dispose();
-    }
-
-    private async Task<ApiKeyEvmRpcs> GetCachedEvmRpcsAsync(string apiKey, CancellationToken cancellationToken)
-    {
-        Task<ApiKeyEvmRpcs>? load;
-        lock(_evmRpcsLock)
-        {
-            ObjectDisposedException.ThrowIf(_isDisposed, this);
-
-            if(!_evmRpcs.TryGetValue(apiKey, out load))
-            {
-                load = LoadEvmRpcsAsync(apiKey);
-                _evmRpcs.Add(apiKey, load);
-            }
-        }
-
-        try
-        {
-            return await load.WaitAsync(cancellationToken);
-        }
-        catch when(load.IsFaulted || load.IsCanceled)
-        {
-            // A failed load is dropped, so the next transport of the API key retries it
-            lock(_evmRpcsLock)
-            {
-                if(_evmRpcs.TryGetValue(apiKey, out var current) && current == load)
-                {
-                    _ = _evmRpcs.Remove(apiKey);
-                }
-            }
-
-            throw;
-        }
-    }
-
-    private async Task<ApiKeyEvmRpcs> LoadEvmRpcsAsync(string apiKey)
-    {
-        var result = await GetEvmRpcsAsync(apiKey, cancellationToken: _disposeCts.Token);
-        return result switch
-        {
-            GetEvmRpcsResult.Success success => new ApiKeyEvmRpcs(success),
-            GetEvmRpcsResult.NotModified => throw new UnreachableException("The initial lookup sends no ETag."),
-            GetEvmRpcsResult.InvalidApiKey => throw new InvalidOperationException("The Farsight RPC API key was rejected."),
-        };
     }
 
     private static HttpRequestMessage CreateRpcRequest(string path, string apiKey, EntityTagHeaderValue? ifNoneMatch)

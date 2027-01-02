@@ -1,72 +1,103 @@
 using EtherSharp.RPC;
 using EtherSharp.RPC.Transport;
 using EtherSharp.Types;
+using Farsight.Chains;
+using Farsight.Rpc.Sdk.Client;
 using Farsight.Rpc.Sdk.Common.Extensions;
 using Farsight.Rpc.Types.Evm;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 
 namespace Farsight.Rpc.Sdk.Evm;
 
 // Sends each attempt to the first available endpoint and retries failures the classifier marks as retryable.
 // A failed endpoint is taken out of rotation, so the next attempt goes to the next endpoint.
 internal sealed class FallbackEvmRpcTransport(
-    Func<CancellationToken, Task<FallbackRpcEndpoints>> loadEndpoints,
-    TimeSpan requestTimeout,
+    EvmRpcPool pool,
+    EvmRpcResiliencyOptions resiliencyOptions,
+    IServiceProvider serviceProvider,
     TimeSpan cooldown,
-    string chain,
+    EvmChainMetadata chain,
     string tag,
-    int? maxConcurrentRequests,
-    ILoggerFactory? loggerFactory
+    int? maxConcurrentRequests
 ) : IRPCTransport, IAsyncDisposable
 {
-    private readonly Func<CancellationToken, Task<FallbackRpcEndpoints>> _loadEndpoints = loadEndpoints;
-    private readonly TimeSpan _requestTimeout = requestTimeout;
     private readonly TimeSpan _cooldown = cooldown;
-    private readonly string _chain = chain;
     private readonly string _tag = tag;
     private readonly SemaphoreSlim? _concurrencyLimiter = maxConcurrentRequests is int maxConcurrency
         ? new SemaphoreSlim(maxConcurrency, maxConcurrency)
         : null;
-    private readonly ILogger? _logger = loggerFactory?.CreateLogger<FallbackEvmRpcTransport>();
-    private bool _isInitialized;
+    private readonly ILogger? _logger = serviceProvider.GetService<ILoggerFactory>()?.CreateLogger<FallbackEvmRpcTransport>();
+    private readonly CancellationTokenSource _disposeCts = new CancellationTokenSource();
+    private readonly Lock _eventLock = new Lock();
+    private (FallbackRpcEndpoint Endpoint, CancellationTokenSource Lifetime)? _connection;
+    private TaskCompletionSource<(FallbackRpcEndpoint Endpoint, CancellationToken Lost)>? _waitingForConnection;
+    private (EvmRpcErrorClassifier Classifier, EvmRpcRetryPolicy Policy) _retry;
 
-    private FallbackRpcEndpoints Endpoints
-    {
-        get => field ?? throw new InvalidOperationException("The transport is not initialized.");
-        set;
-    }
+    public EvmChainMetadata Chain { get; } = chain;
+    public CancellationToken Disposed => _disposeCts.Token;
+    public bool SupportsSubscriptions => pool.GetSubscription(this) is not null;
 
-    public bool SupportsSubscriptions => Endpoints.Subscription is not null;
-
-    // EtherSharp attaches its handlers while the client is built, before the endpoints are loaded
     public event Action? OnConnectionEstablished;
     public event Action<Exception>? OnConnectionLost;
     public event Action<string, ReadOnlySpan<byte>>? OnSubscriptionMessage;
 
-    // Returns once any endpoint is ready, so an unreachable WebSocket endpoint does not block startup.
-    // Subscribing fails until the subscription endpoint is connected, just as it does while that endpoint reconnects.
-    public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
+    public ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        if(!_isInitialized)
+        ObjectDisposedException.ThrowIf(Disposed.IsCancellationRequested, this);
+        return pool.RegisterAsync(this, resiliencyOptions.RequestTimeout, cancellationToken);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _disposeCts.Cancel();
+        return pool.UnregisterAsync(this);
+    }
+
+    public void ValidateTag(ImmutableArray<EvmRpcEndpoint> rpcs)
+    {
+        if(!rpcs.Any(endpoint => endpoint.HasTag(_tag)))
         {
-            Endpoints = await LoadEndpointsAsync(cancellationToken);
-            _isInitialized = true;
+            throw new InvalidOperationException($"No RPC endpoint of {Chain.Name} carries the tag '{_tag}'.");
+        }
+    }
+
+    // Called under the pool lock. In-flight requests keep the policy they acquired.
+    public EvmRpcRetryPolicy GetRetryPolicy(EvmRpcErrorClassifier classifier)
+    {
+        if(_retry.Classifier != classifier)
+        {
+            _retry = (classifier, new EvmRpcRetryPolicy(Chain.Name, classifier, resiliencyOptions, _logger, serviceProvider.GetService<IMeterFactory>()));
         }
 
-        var initializations = Endpoints.All.Select(static endpoint => endpoint.InitializeAsync()).ToArray();
+        return _retry.Policy;
+    }
 
-        await foreach(var initialization in Task.WhenEach(initializations).WithCancellation(cancellationToken))
-        {
-            if(initialization.IsCompletedSuccessfully)
-            {
-                return;
-            }
-        }
+    public FallbackRpcEndpoints CreateEndpoints(ApiKeyEvmRpcs state, ImmutableArray<EvmRpcEndpoint> rpcs)
+    {
+        ValidateTag(rpcs);
+        var endpoints = rpcs
+            .Where(endpoint => endpoint.HasTag(_tag))
+            .OrderBy(static endpoint => endpoint.Order)
+            .Select(endpoint => new FallbackRpcEndpoint(endpoint, CreateTransport(endpoint), state.GetRateLimiter(endpoint)))
+            .ToImmutableArray();
 
-        throw new AggregateException(
-            "Every RPC endpoint failed to initialize.",
-            initializations.Select(static initialization => initialization.Exception?.InnerException ?? new TaskCanceledException(initialization))
-        );
+        return new FallbackRpcEndpoints(endpoints, this);
+    }
+
+    private IRPCTransport CreateTransport(EvmRpcEndpoint endpoint)
+    {
+        TagList tags = [
+            new KeyValuePair<string, object?>("provider", endpoint.Provider.Name),
+            new KeyValuePair<string, object?>("tag", _tag)
+        ];
+
+        return endpoint.Address.Scheme is "ws" or "wss"
+            ? new WssJsonRpcTransport(endpoint.Address, resiliencyOptions.RequestTimeout, serviceProvider, tags)
+            : new HttpJsonRpcTransport(endpoint.Address, serviceProvider, tags);
     }
 
     public Task<RpcResult<TResult>> SendRpcRequestAsync<TResult>(
@@ -149,90 +180,167 @@ internal sealed class FallbackEvmRpcTransport(
         cancellationToken
     );
 
-    public async ValueTask DisposeAsync()
+    // Both socket events and configuration changes can change the active connection.
+    // Always read it from the same configuration as the next eth_subscribe request.
+    public void UpdateConnection(Exception? error = null)
     {
-        if(!_isInitialized)
+        lock(_eventLock)
+        {
+            ReportConnection(pool.GetSubscription(this), error);
+        }
+    }
+
+    private void ReportConnection(FallbackRpcEndpoint? current, Exception? error)
+    {
+        var connected = current?.IsConnected == true ? current : null;
+        if(_connection?.Endpoint == connected)
         {
             return;
         }
 
-        foreach(var endpoint in Endpoints.All)
+        if(_connection is { } previous)
         {
-            await endpoint.DisposeAsync();
+            using var lifetime = previous.Lifetime;
+            _connection = null;
+            var reason = error ?? new IOException("The RPC subscription endpoint has changed.");
+            Notify(OnConnectionLost, handler => handler(reason));
+            // EtherSharp must see the loss before its pending installation fails.
+            lifetime.Cancel();
+        }
+
+        if(connected is not null)
+        {
+            var lifetime = new CancellationTokenSource();
+            _connection = (connected, lifetime);
+            _waitingForConnection?.SetResult((connected, lifetime.Token));
+            _waitingForConnection = null;
+            Notify(OnConnectionEstablished, static handler => handler());
         }
     }
 
-    private async Task<FallbackRpcEndpoints> LoadEndpointsAsync(CancellationToken cancellationToken)
+    private ValueTask<(FallbackRpcEndpoint Endpoint, CancellationToken Lost)> GetConnectionAsync(bool wait, CancellationToken ct)
     {
-        var endpoints = await _loadEndpoints(cancellationToken);
-        if(endpoints.Subscription is { Transport: var transport })
+        lock(_eventLock)
         {
-            transport.OnConnectionEstablished += () => OnConnectionEstablished?.Invoke();
-            transport.OnConnectionLost += exception => OnConnectionLost?.Invoke(exception);
-            transport.OnSubscriptionMessage += (subscriptionId, payload) => OnSubscriptionMessage?.Invoke(subscriptionId, payload);
-        }
+            if(_connection is { } current)
+            {
+                return ValueTask.FromResult((current.Endpoint, current.Lifetime.Token));
+            }
 
-        return endpoints;
+            // An unsubscribe id belongs to the old socket and must never be sent on the next one.
+            if(!wait || !SupportsSubscriptions)
+            {
+                throw new InvalidOperationException("No subscription connection is available.");
+            }
+
+            _waitingForConnection ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+            return new(_waitingForConnection.Task.WaitAsync(resiliencyOptions.RequestTimeout, ct));
+        }
     }
 
-    private Task<RpcResult<TResult>> SendAsync<TArgs, TResult>(
+    private void Notify<T>(T? handlers, Action<T> invoke) where T : Delegate
+    {
+        foreach(var handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            try
+            {
+                invoke(handler);
+            }
+            catch(Exception ex)
+            {
+                _logger?.FallbackTransport.EventHandlerFailed(ex);
+            }
+        }
+    }
+
+    public void SubscriptionMessage(FallbackRpcEndpoint source, string id, ReadOnlySpan<byte> payload)
+    {
+        lock(_eventLock)
+        {
+            if(pool.GetSubscription(this) != source)
+            {
+                return;
+            }
+
+            // A message can arrive after publication but before the pool has notified this tag.
+            ReportConnection(source, null);
+            foreach(var handler in Delegate.EnumerateInvocationList(OnSubscriptionMessage))
+            {
+                try
+                {
+                    handler(id, payload);
+                }
+                catch(Exception ex)
+                {
+                    _logger?.FallbackTransport.EventHandlerFailed(ex);
+                }
+            }
+        }
+    }
+
+    private async Task<RpcResult<TResult>> SendAsync<TArgs, TResult>(
         RpcRequestContext context,
         TArgs args,
         Func<IRPCTransport, RpcRequestContext, TArgs, CancellationToken, Task<RpcResult<TResult>>> send,
         CancellationToken cancellationToken
     )
     {
-        var endpoints = Endpoints;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Disposed, pool.Stopping);
+        // Wait before acquiring endpoints so a refresh can replace an unreachable first socket.
+        var (subscription, lost) = context.Method is "eth_subscribe" or "eth_unsubscribe"
+            ? await GetConnectionAsync(context.Method == "eth_subscribe", cts.Token)
+            : default;
+        using var registration = subscription is null ? default : lost.Register(cts.Cancel);
+        var (endpoints, retryPolicy) = pool.Acquire(this);
         FallbackRpcEndpoint? endpoint = null;
-
-        return endpoints.RetryPolicy.ExecuteAsync(
-            context.Method,
-            async ct =>
-            {
-                // Limits attempts instead of requests, so requests waiting to retry do not hold a slot
-                if(_concurrencyLimiter is not null)
-                {
-                    await _concurrencyLimiter.WaitAsync(ct);
-                }
-
-                try
-                {
-                    endpoint = SelectEndpoint(endpoints, context.Method);
-                    // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint
-                    return await endpoint.RateLimiter.HandleAsync(
-                        context,
-                        async rateLimitedCt =>
-                        {
-                            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(rateLimitedCt);
-                            timeoutCts.CancelAfter(_requestTimeout);
-                            return await send(endpoint.Transport, context, args, timeoutCts.Token);
-                        },
-                        ct
-                    );
-                }
-                finally
-                {
-                    _ = _concurrencyLimiter?.Release();
-                }
-            },
-            failure =>
-            {
-                if(endpoint is not null && IsEndpointFailure(failure))
-                {
-                    TakeOutOfRotation(endpoint, context.Method, failure);
-                }
-            },
-            cancellationToken
-        );
-    }
-
-    private static FallbackRpcEndpoint SelectEndpoint(FallbackRpcEndpoints endpoints, string method)
-        => method switch
+        try
         {
-            "eth_subscribe" or "eth_unsubscribe" when endpoints.Subscription is not null => endpoints.Subscription,
-            // With every endpoint unavailable the first one is tried anyway, instead of failing without a request
-            _ => endpoints.All.FirstOrDefault(static candidate => candidate.IsAvailable) ?? endpoints.All[0],
-        };
+            return subscription is not null && subscription != endpoints.Subscription
+                ? throw new InvalidOperationException("The subscription endpoint changed before dispatch.")
+                : await retryPolicy.ExecuteAsync(context.Method, AttemptAsync, OnFailure, cts.Token);
+        }
+        finally
+        {
+            endpoints.Release();
+        }
+
+        async Task<RpcResult<TResult>> AttemptAsync(CancellationToken ct)
+        {
+            // Limits attempts instead of requests, so requests waiting to retry do not hold a slot
+            if(_concurrencyLimiter is not null)
+            {
+                await _concurrencyLimiter.WaitAsync(ct);
+            }
+
+            try
+            {
+                endpoint = subscription ?? endpoints.All.FirstOrDefault(static candidate => candidate.IsAvailable) ?? endpoints.All[0];
+                // The timeout starts after the rate limiter, so waiting on our own limit never counts against the endpoint
+                return await endpoint.RateLimiter.HandleAsync(
+                    context,
+                    async rateLimitedCt =>
+                    {
+                        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(rateLimitedCt);
+                        timeoutCts.CancelAfter(resiliencyOptions.RequestTimeout);
+                        return await send(endpoint.Transport, context, args, timeoutCts.Token);
+                    },
+                    ct
+                );
+            }
+            finally
+            {
+                _ = _concurrencyLimiter?.Release();
+            }
+        }
+
+        void OnFailure(RpcFailure failure)
+        {
+            if(endpoint is not null && IsEndpointFailure(failure))
+            {
+                TakeOutOfRotation(endpoint, context.Method, failure);
+            }
+        }
+    }
 
     // Hard overwhelms mean the request is too large, which another endpoint would not fix
     private static bool IsEndpointFailure(RpcFailure failure)
@@ -246,7 +354,7 @@ internal sealed class FallbackEvmRpcTransport(
             endpoint.Rpc.Id,
             endpoint.Rpc.Order,
             _tag,
-            _chain,
+            Chain.Name,
             _cooldown.TotalSeconds,
             method,
             failure.Kind,

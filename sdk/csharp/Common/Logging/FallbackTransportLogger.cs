@@ -7,6 +7,9 @@ internal sealed partial class FallbackTransportLogger(ILogger logger)
 {
     private readonly ILogger _logger = logger;
 
+    [LoggerMessage(LogLevel.Warning, "RPC event handler failed")]
+    public partial void EventHandlerFailed(Exception exception);
+
     [LoggerMessage(
         LogLevel.Debug,
         "Taking {Provider} endpoint {EndpointId} (order {Order}) out of the {Tag} rotation on {Chain} for {CooldownSeconds:0.###}s after {Method} failed with {Kind}: {Reason}"

@@ -18,6 +18,7 @@ public sealed class RpcProviderEFConfiguration : IEntityTypeConfiguration<RpcPro
         entity.Property(x => x.Name)
             .UseCollation(AppDbContext.NAME_CASE_INSENSITIVE_COLLATION);
         entity.Property(x => x.RateLimit);
+        entity.Property(x => x.IsFree);
         entity.Property(x => x.AddressPattern);
         entity.Property(x => x.Order);
 

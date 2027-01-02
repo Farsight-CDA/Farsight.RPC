@@ -36,6 +36,7 @@ export type RpcProviderSummary = {
   id: string;
   name: string;
   rateLimit: number;
+  isFree: boolean;
   addressPattern: string;
   order: number;
 };

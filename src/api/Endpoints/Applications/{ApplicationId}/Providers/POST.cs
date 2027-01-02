@@ -16,6 +16,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
         [property: RouteParam] Guid ApplicationId,
         string Name,
         int RateLimit,
+        bool IsFree,
         string AddressPattern
     );
 
@@ -65,6 +66,7 @@ public sealed class POST(AppDbContext dbContext) : Endpoint<POST.Request>
             ApplicationId = req.ApplicationId,
             Name = req.Name,
             RateLimit = req.RateLimit,
+            IsFree = req.IsFree,
             AddressPattern = req.AddressPattern,
             Order = nextOrder,
         };

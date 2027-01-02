@@ -16,6 +16,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
         [property: RouteParam] Guid ProviderId,
         string Name,
         int RateLimit,
+        bool IsFree,
         string AddressPattern
     );
 
@@ -65,6 +66,7 @@ public sealed class PUT(AppDbContext dbContext) : Endpoint<PUT.Request>
 
         rpcProvider.Name = req.Name;
         rpcProvider.RateLimit = req.RateLimit;
+        rpcProvider.IsFree = req.IsFree;
         rpcProvider.AddressPattern = req.AddressPattern;
 
         try

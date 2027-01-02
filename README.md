@@ -43,7 +43,7 @@ printf %s 'your-password' | sha256sum
 
 ## SDKs
 
-The SDKs return RPC endpoints grouped by chain plus provider metadata (name, rate limit).
+The SDKs return RPC endpoints grouped by chain plus provider metadata (name, rate limit, whether it is free).
 
 ### C# (`Farsight.Rpc.Sdk`)
 

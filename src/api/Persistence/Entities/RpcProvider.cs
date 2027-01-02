@@ -8,6 +8,7 @@ public sealed record RpcProvider
     public required Guid ApplicationId { get; init; }
     public required string Name { get; set; }
     public required int RateLimit { get; set; }
+    public required bool IsFree { get; set; }
     public required string AddressPattern { get; set; }
     public required int Order { get; set; }
 

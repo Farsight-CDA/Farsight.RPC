@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import CheckboxField from "../components/CheckboxField";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ProviderIcon from "../components/icons/ProviderIcon";
 import LightningIcon from "../components/icons/LightningIcon";
@@ -59,6 +60,7 @@ export default function ApplicationProvidersPage() {
   const [newProviderName, setNewProviderName] = createSignal("");
   const [newProviderPattern, setNewProviderPattern] = createSignal("");
   const [newProviderRateLimit, setNewProviderRateLimit] = createSignal("100");
+  const [newProviderIsFree, setNewProviderIsFree] = createSignal(false);
   const [createProviderError, setCreateProviderError] = createSignal<string | null>(null);
   const [createProviderLoading, setCreateProviderLoading] = createSignal(false);
 
@@ -71,6 +73,7 @@ export default function ApplicationProvidersPage() {
   const [editProviderName, setEditProviderName] = createSignal("");
   const [editProviderPattern, setEditProviderPattern] = createSignal("");
   const [editProviderRateLimit, setEditProviderRateLimit] = createSignal("");
+  const [editProviderIsFree, setEditProviderIsFree] = createSignal(false);
   const [editProviderError, setEditProviderError] = createSignal<string | null>(null);
   const [editProviderLoading, setEditProviderLoading] = createSignal(false);
 
@@ -84,6 +87,7 @@ export default function ApplicationProvidersPage() {
     setNewProviderName("");
     setNewProviderPattern("");
     setNewProviderRateLimit("100");
+    setNewProviderIsFree(false);
     setProviderModalOpen(true);
   };
 
@@ -98,6 +102,7 @@ export default function ApplicationProvidersPage() {
     setEditProviderName(provider.name);
     setEditProviderPattern(provider.addressPattern);
     setEditProviderRateLimit(String(provider.rateLimit));
+    setEditProviderIsFree(provider.isFree);
     setEditProviderModalOpen(true);
   };
 
@@ -136,6 +141,7 @@ export default function ApplicationProvidersPage() {
         body: JSON.stringify({
           name: newProviderName(),
           rateLimit,
+          isFree: newProviderIsFree(),
           addressPattern,
         }),
       });
@@ -152,6 +158,7 @@ export default function ApplicationProvidersPage() {
       setNewProviderName("");
       setNewProviderPattern("");
       setNewProviderRateLimit("100");
+      setNewProviderIsFree(false);
       await applicationData.refreshPolicy();
     } catch (err) {
       setCreateProviderError(
@@ -225,9 +232,11 @@ export default function ApplicationProvidersPage() {
       return;
     }
 
+    const isFree = editProviderIsFree();
     if (
       provider.name === name &&
       provider.rateLimit === rateLimit &&
+      provider.isFree === isFree &&
       provider.addressPattern === addressPattern
     ) {
       setEditProviderModalOpen(false);
@@ -246,7 +255,7 @@ export default function ApplicationProvidersPage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ name, rateLimit, addressPattern }),
+          body: JSON.stringify({ name, rateLimit, isFree, addressPattern }),
         },
       );
       if (!response.ok) {
@@ -454,6 +463,11 @@ export default function ApplicationProvidersPage() {
                                     <span class="font-['Anton',sans-serif] text-lg tracking-wide text-b-ink">
                                       {provider.name}
                                     </span>
+                                    <Show when={provider.isFree}>
+                                      <span class="border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[0.6rem] font-bold uppercase tracking-widest text-emerald-300">
+                                        Free
+                                      </span>
+                                    </Show>
                                     <code
                                       class="max-w-full truncate border border-b-border bg-b-paper px-2 py-0.5 font-mono text-xs text-b-ink/75"
                                       title={provider.addressPattern}
@@ -640,6 +654,17 @@ export default function ApplicationProvidersPage() {
             />
           </div>
 
+          <CheckboxField
+            label="Free"
+            hint="Requests to this provider cost nothing, e.g. our own nodes."
+            checked={newProviderIsFree()}
+            onChange={(checked) => {
+              setNewProviderIsFree(checked);
+              setCreateProviderError(null);
+            }}
+            disabled={createProviderLoading()}
+          />
+
           <Show when={createProviderError()}>
             <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">
               {createProviderError()}
@@ -765,6 +790,17 @@ export default function ApplicationProvidersPage() {
               class="h-11 w-full border border-b-border bg-b-paper px-4 text-sm font-semibold text-b-ink outline-none transition-all duration-200 hover:border-b-border-hover focus-visible:border-b-accent/50 focus-visible:ring-2 focus-visible:ring-b-accent/20"
             />
           </div>
+
+          <CheckboxField
+            label="Free"
+            hint="Requests to this provider cost nothing, e.g. our own nodes."
+            checked={editProviderIsFree()}
+            onChange={(checked) => {
+              setEditProviderIsFree(checked);
+              setEditProviderError(null);
+            }}
+            disabled={editProviderLoading()}
+          />
 
           <Show when={editProviderError()}>
             <p class="border border-red-500/40 bg-red-500/10 px-3 py-3 text-xs font-bold uppercase leading-snug text-red-400">

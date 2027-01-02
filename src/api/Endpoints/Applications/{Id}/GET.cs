@@ -27,6 +27,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
         Guid Id,
         string Name,
         int RateLimit,
+        bool IsFree,
         string AddressPattern,
         int Order
     );
@@ -116,6 +117,7 @@ public sealed class GETById(AppDbContext dbContext) : Endpoint<GETById.Request, 
                 provider.Id,
                 provider.Name,
                 provider.RateLimit,
+                provider.IsFree,
                 provider.AddressPattern,
                 provider.Order
             ))

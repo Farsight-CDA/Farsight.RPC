@@ -13,6 +13,17 @@ public sealed partial class GetLogsCheck() : RpcCapabilityCheck(RpcCapability.Ge
     private const ulong MAXIMUM_RANGE = 100_000;
     private static readonly ulong[] _fallbackRanges = [10_000, 5_000, 2_000, 1_000, 500, 100];
 
+    // We only test the block range. Four distinct topics let nodes skip more receipts via the block bloom.
+    private static readonly EventFilter _probeFilter = new(
+        [_probeAddress],
+        new EventTopics(
+            [Bytes32.Parse("0x9cfc76787313bf922a062f3df962bc362d95a474c82022ba6e33d9a4d73c6419")],
+            [Bytes32.Parse("0x9105bf13ca1854529b9634c9602f4e4d0dba9b6bf5e47122873070c89d336fd8")],
+            [Bytes32.Parse("0x924e7e845eaf81403866632be6c300ef0c5f42c77c88c18a8fbd725dd4130ce1")],
+            [Bytes32.Parse("0x8f6eb68fbf57b6829b271fc360eaf96e2a366151e816b58234766624476df738")]
+        )
+    );
+
     public override bool RequiresLatestBlockNumber => true;
 
     public override async Task<CapabilityProbeResult> RunAsync(
@@ -119,7 +130,7 @@ public sealed partial class GetLogsCheck() : RpcCapabilityCheck(RpcCapability.Ge
         return eth.GetLogsAsync(
             fromBlock == 0 ? TargetHeight.Earliest : TargetHeight.Height(fromBlock),
             toBlock,
-            new EventFilter([_probeAddress], EventTopics.Any),
+            _probeFilter,
             blockHash: null,
             cancellationToken: cancellationToken
         );

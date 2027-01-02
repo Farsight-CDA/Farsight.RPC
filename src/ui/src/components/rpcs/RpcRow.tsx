@@ -24,11 +24,10 @@ import { capabilityGroupsFor, sameCapabilities } from "../../lib/rpc-capabilitie
 import { describeUnmetConditions, rpcChangeImpact } from "../../lib/rpc-policy";
 
 export const rpcRowGrid =
-  "grid grid-cols-[16px_22px_16px_96px_minmax(0,1fr)_minmax(0,22rem)] items-center gap-x-3";
+  "grid grid-cols-[16px_16px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 sm:grid-cols-[16px_16px_22%_minmax(0,1fr)_30%]";
 
 type RpcRowProps = {
   rpc: ApplicationRpc;
-  index: number;
   providers: readonly RpcProviderSummary[];
   providersHref: string;
   policyHref: string;
@@ -200,15 +199,14 @@ export default function RpcRow(props: RpcRowProps) {
         }`}
       >
         <span
-          class={`select-none text-sm leading-none ${
+          class={`select-none text-sm leading-none max-sm:row-span-3 ${
             props.draggable ? "cursor-grab text-b-ink/25 hover:text-b-ink/60" : "text-b-ink/10"
           }`}
           title={props.draggable ? "Drag to change the priority" : "Clear the filters to reorder"}
         >
           ⠿
         </span>
-        <span class="text-xs font-bold text-b-accent">{props.index + 1}</span>
-        <span class={`text-b-ink/40 transition-transform ${expanded() ? "" : "-rotate-90"}`}>
+        <span class={`text-b-ink/40 transition-transform max-sm:row-span-3 ${expanded() ? "" : "-rotate-90"}`}>
           <ChevronDownIcon class="size-3.5" />
         </span>
         <RpcProviderName provider={provider()} />
@@ -269,7 +267,7 @@ export default function RpcRow(props: RpcRowProps) {
 
 
       <Show when={expanded()}>
-        <div class="border-b border-b-border bg-b-paper/40 px-6 py-5 pl-[90px]">
+        <div class="border-b border-b-border bg-b-paper/40 px-6 py-5 pl-20">
           <Show
             when={!editing()}
             fallback={

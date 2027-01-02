@@ -629,10 +629,9 @@ export default function ApplicationRpcsPage() {
                       }}
                     >
                       <div
-                        class={`${isEvm() ? rpcRowGrid : svmRpcRowGrid} sticky top-0 z-10 border-b border-b-border bg-b-field px-6 pt-3 pb-2 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/35`}
+                        class={`${isEvm() ? rpcRowGrid : svmRpcRowGrid} sticky top-0 z-10 border-b border-b-border bg-b-field px-6 pt-3 pb-2 text-[0.6rem] font-bold uppercase tracking-widest text-b-ink/35 max-sm:hidden`}
                       >
                         <span />
-                        <span>#</span>
                         <Show when={isEvm()}>
                           <span />
                         </Show>
@@ -656,7 +655,6 @@ export default function ApplicationRpcsPage() {
                                   fallback={
                                     <SvmRpcRow
                                       rpc={rpc()}
-                                      index={chainRpcs().indexOf(rpc())}
                                       providers={providers()}
                                       draggable={!filtersActive() && !reordering()}
                                       dragging={dragRpcId() === rpcId}
@@ -668,7 +666,6 @@ export default function ApplicationRpcsPage() {
                                 >
                                   <RpcRow
                                     rpc={rpc()}
-                                    index={chainRpcs().indexOf(rpc())}
                                     providers={providers()}
                                     providersHref={providersHref()}
                                     policyHref={policyHref()}
